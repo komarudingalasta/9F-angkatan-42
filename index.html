@@ -3,9 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#1559b7">
+  <meta name="theme-color" content="#234e70">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
   <title>PakKom Student Analytics</title>
-  <link rel="stylesheet" href="style.css?v=23.1">
+  <link rel="stylesheet" href="style.css?v=23.2">
 </head>
 <body>
 <div id="bootScreen" class="startup-screen">
@@ -27,7 +29,7 @@
       <label>Password
         <div class="password-row">
           <input id="loginPassword" type="password" autocomplete="current-password" required>
-          <button id="togglePassword" type="button" class="icon-btn">👁</button>
+          <button id="togglePassword" aria-label="Tampilkan atau sembunyikan password" type="button" class="icon-btn"><span data-icon="eye"></span></button>
         </div>
       </label>
       <button class="btn primary wide" type="submit">Masuk</button>
@@ -44,33 +46,33 @@
     <nav id="desktopNav"></nav>
     <div class="sidebar-user">
       <small>Akun</small><b id="sidebarUserName">—</b><span id="sidebarRole">—</span>
-      <button id="desktopLogoutBtn" class="btn ghost danger wide" type="button">Keluar</button>
+      
     </div>
   </aside>
 
   <main class="main">
     <header class="topbar">
       <div><h2 id="pageTitle">Ringkasan</h2><p id="pageSubtitle"></p></div>
-      <button id="mobileLogoutBtn" class="btn ghost danger compact" type="button">Keluar</button>
+      <span class="top-brand">PakKom</span>
     </header>
 
     <!-- ADMIN -->
     <div id="systemNotice" role="status" class="system-notice"></div><section id="adminDashboardPage" class="page admin-page hidden">
-      <div class="hero">
-        <div><span class="eyebrow">RINGKASAN</span><h3>Halo, <span id="adminGreeting">Admin</span></h3><p>Kondisi akademik dan kehadiran kelas.</p></div>
+      <div class="greeting">
+        <div><h3>Halo, <span id="adminGreeting">Admin</span></h3><p id="dashboardDate"></p></div>
       </div>
         <div class="card daily-hero">
           <span class="eyebrow">KEHADIRAN HARI INI</span><h3 id="todayAttendanceTitle">Status absensi</h3>
           <div id="todayAttendanceSummary" class="today-summary"></div>
-          <button class="btn primary wide" type="button" data-page="adminAttendance">Buka Kehadiran</button>
-        </div><section class="daily-notes"><h3>Catatan Hari Ini</h3><small id="adminNotesDate"></small><div id="adminNotesBody"></div><button id="notesManage" class="btn ghost wide">Kelola Pengajuan</button></section>
+          <button id="todayOpen" class="btn daily-link" type="button" data-page="adminAttendance">Buka Kehadiran</button>
+        </div><section class="daily-notes"><h3><span data-icon="notebook"></span> Catatan Hari Ini</h3><small id="adminNotesDate"></small><div id="adminNotesBody"></div><button id="notesManage" class="btn note-link">Kelola Pengajuan</button></section>
       <div class="stats-grid">
         <article class="stat"><small>Siswa</small><strong id="dashStudentCount">0</strong><span>kelas aktif</span></article>
         <article class="stat"><small>Rata-rata terbaru</small><strong id="dashAverage">—</strong><span>akademik kelas</span></article>
-        <article class="stat"><small>Kehadiran hari ini</small><strong id="dashPresent">0</strong><span id="dashAttendanceState">Belum diperiksa</span></article>
+        <article class="stat hidden"><small>Kehadiran hari ini</small><strong id="dashPresent">0</strong><span id="dashAttendanceState">Belum diperiksa</span></article>
         <article class="stat actionable" data-page="adminAttendance"><small>Pengajuan menunggu</small><strong id="dashPending">0</strong><span>Buka pengajuan →</span></article>
       </div>
-      <div class="card v23-panel"><h3>Pusat tindakan</h3><div id="v23AdminNotice"></div><div class="v23-actions"><button id="v23Integrity" class="btn ghost">Periksa integritas</button><button id="v23Refresh" class="btn ghost">Sinkronkan</button><button id="v23Audit" class="btn ghost">Riwayat koreksi</button></div><div id="v23IntegrityResult"></div><h3>Profil siswa</h3><select id="v23StudentSelect"></select><button id="v23OpenProfile" class="btn primary">Buka profil</button></div><div class="dashboard-grid">
+      <div class="dashboard-grid">
         <div class="card attention-card">
           <div class="section-head"><div><span class="eyebrow">PERLU PERHATIAN</span><h3>Siswa yang perlu ditindaklanjuti</h3></div><span id="attentionCount" class="attention-count">0</span></div>
           <div id="attentionList" class="attention-list"></div>
@@ -84,7 +86,7 @@
       </div>
     </section>
 
-    <section id="adminAcademicPage" class="page admin-page hidden">
+    <section id="adminAcademicPage" class="page admin-page hidden"><div class="card profile-quick"><h3>Profil siswa</h3><select id="v23StudentSelect"></select><button id="v23OpenProfile" class="btn primary">Buka profil</button></div>
       <div class="tabs" id="academicTabs">
         <button data-tab="academicTablePanel" class="active">Data Nilai</button>
         <button data-tab="academicUploadPanel">Upload Excel</button>
@@ -127,7 +129,7 @@
       <div id="attendanceTodayPanel" class="tab-panel">
         <div class="card">
           <div class="section-head responsive"><div><span class="eyebrow">KEHADIRAN</span><h3>Isi Kehadiran</h3><p>Semua siswa default Hadir. Klik hanya yang tidak hadir.</p></div><input id="attendanceDate" type="date"></div>
-          <div id="attendanceSavedBanner" class="saved-banner hidden">✓ Kehadiran tanggal ini sudah tersimpan. Rekap dan tampilan siswa menggunakan data final tanggal ini.</div>
+          <div id="attendanceSavedBanner" class="saved-banner hidden"><span data-icon="check"></span> Kehadiran tanggal ini sudah tersimpan. Rekap dan tampilan siswa menggunakan data final tanggal ini.</div>
           <div class="status-summary"><span>H <b id="countH">0</b></span><span>S <b id="countS">0</b></span><span>I <b id="countI">0</b></span><span>A <b id="countA">0</b></span></div>
           <div id="attendanceList" class="attendance-list"></div>
           <div class="sticky-actions"><div id="attendanceSaveMessage" class="message"></div><button id="saveAttendanceBtn" class="btn primary" type="button">Simpan Kehadiran</button></div>
@@ -171,7 +173,7 @@
       </div>
     </section>
 
-    <section id="adminSettingsPage" class="page admin-page hidden"><div class="card"><h3>Kalender sekolah</h3><input id="v23HolidayDate" type="date"><input id="v23HolidayName" placeholder="Nama libur"><button id="v23HolidaySave" class="btn primary">Tambah libur</button><div id="v23Holidays"></div></div>
+    <section id="adminSettingsPage" class="page admin-page hidden"><div class="card v23-panel"><h3>Pemeliharaan data</h3><div id="v23AdminNotice" class="hidden"></div><div class="v23-actions"><button id="v23Integrity" class="btn ghost">Periksa integritas</button><button id="v23Refresh" class="btn ghost">Sinkronkan</button><button id="v23Audit" class="btn ghost">Riwayat koreksi</button></div><div id="v23IntegrityResult"></div></div><div class="card"><h3>Akun</h3><button id="desktopLogoutBtn" class="btn ghost danger" type="button"><span data-icon="logout"></span> Keluar</button></div><div class="card"><h3>Kalender sekolah</h3><input id="v23HolidayDate" type="date"><input id="v23HolidayName" placeholder="Nama libur"><button id="v23HolidaySave" class="btn primary">Tambah libur</button><div id="v23Holidays"></div></div>
       <div class="card">
         <div class="section-head responsive">
           <div>
@@ -213,7 +215,8 @@
     </section>
 
     <!-- STUDENT -->
-    <section id="studentAcademicPage" class="page student-page hidden"><section id="helperDailyNotes" class="daily-notes hidden"><h3>Catatan Kehadiran Hari Ini</h3><small id="helperNotesDate"></small><div id="helperNotesBody">Memuat catatan…</div><button id="helperDashboardOpen" class="btn primary wide">Isi Kehadiran Kelas</button></section><div class="card v23-panel"><h3>Ringkasan saya</h3><div id="v23StudentNotice"></div><button id="v23MyReport" class="btn ghost">Cetak laporan saya</button></div>
+    <section id="studentSettingsPage" class="page student-page hidden"><div class="card"><h3>Akun saya</h3><button id="mobileLogoutBtn" class="btn ghost danger" type="button"><span data-icon="logout"></span> Keluar</button></div></section>
+    <section id="studentAcademicPage" class="page student-page hidden"><section id="helperDailyNotes" class="daily-notes hidden"><h3><span data-icon="notebook"></span> Catatan Kehadiran Hari Ini</h3><small id="helperNotesDate"></small><div id="helperNotesBody">Memuat catatan…</div><button id="helperDashboardOpen" class="btn primary wide">Isi Kehadiran Kelas</button></section><div class="card v23-panel"><h3>Ringkasan saya</h3><div id="v23StudentNotice"></div><button id="v23MyReport" class="btn ghost">Cetak laporan saya</button></div>
       <div class="student-hero">
         <span class="eyebrow">AKADEMIK SAYA</span><h2 id="studentGreeting">Selamat datang</h2><p id="studentMeta"></p>
         <div class="student-metrics">
@@ -292,7 +295,7 @@
 
 <div id="leaveModal" class="modal hidden">
   <div class="modal-card">
-    <div class="section-head"><div><span class="eyebrow">PENGAJUAN</span><h3>Ajukan Izin / Sakit</h3></div><button id="closeLeaveModalBtn" class="icon-btn" type="button">✕</button></div>
+    <div class="section-head"><div><span class="eyebrow">PENGAJUAN</span><h3>Ajukan Izin / Sakit</h3></div><button id="closeLeaveModalBtn" class="icon-btn" type="button" aria-label="Tutup"><span data-icon="x"></span></button></div>
     <label>Jenis<select id="leaveType"><option>Sakit</option><option>Izin</option></select></label>
     <div class="two-col"><label>Tanggal mulai<input id="leaveStart" type="date"></label><label>Tanggal selesai<input id="leaveEnd" type="date"></label></div>
     <label>Keterangan<textarea id="leaveNote" rows="3"></textarea></label>
@@ -306,10 +309,10 @@
 <dialog id="v23Dialog"><button id="v23Close" class="btn ghost">Tutup</button><div id="v23Detail"></div></dialog>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="firebase-config.js?v=23.1"></script>
+<script src="firebase-config.js?v=23.2"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="app.js?v=23.1"></script>
+<script src="app.js?v=23.2"></script>
 </body>
 </html>
