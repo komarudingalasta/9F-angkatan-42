@@ -201,3 +201,6 @@ Update dari V23.1: navigasi admin Beranda/Siswa/Kehadiran/Lainnya, siswa tiga me
 - Rules, konfigurasi Firebase, CSS dan manifest tidak berubah. Tidak ada migrasi.
 - Uji Node: sintaks, kesetaraan statistik 36 siswa/14.184 dokumen, prioritas pengajuan dan indeks tanggal. Belum diuji browser, Firebase langsung, seluruh regresi, atau waktu navigasi HP.
 - Cache hanya dalam memori; tidak ada cache persisten. Tabel belum memakai virtualisasi.
+
+## V23.5
+Laporan A4 per siswa, grafik semester, rentang tanggal kehadiran, identitas dan rekomendasi diisi saat preview. Cetak melalui browser. Rules tidak berubah.
