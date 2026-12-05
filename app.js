@@ -8,6 +8,14 @@ let app=null,auth=null,db=null,currentUser=null,profile=null;
 let records=[],summaries=[],users=[],subjects=[],attendance=[],leaveRequests=[],classRoster=[];
 let gradeImportRows=[],attendanceImportRows=[],preparedPhoto=null;
 let charts={};
+const pageCache=new Map(), chartKeys=new Map();
+let activePage='', attendanceIndex=new WeakMap(), liveFrame=0;
+function pageKey(page){const d=today();return page==='adminDashboard'?[records,users,classRoster,attendance,leaveRequests,d,calendarReady,schoolDays.get(d)]:page==='adminAcademic'?[records,subjects,classRoster,users]:page==='adminAttendance'?[attendance,leaveRequests,classRoster,users,d]:page==='adminSettings'?[users,classRoster]:page==='studentAcademic'?[records,summaries,attendance,leaveRequests,helperRows,d,calendarReady,schoolDays.get(d)]:[attendance,leaveRequests,d,calendarReady,schoolDays.get(d)];}
+function cachedRender(page,fn){const key=pageKey(page),old=pageCache.get(page);if(old&&key.every((v,i)=>v===old[i]))return;fn();pageCache.set(page,key);}
+function activeTab(id){return $(id).querySelector('button.active')?.dataset.tab;}
+function renderAttendanceTab(){const tab=activeTab('attendanceTabs');if(tab==='attendanceTodayPanel')renderAttendanceToday();if(tab==='attendanceRequestsPanel')renderLeaveRequestsAdmin();if(tab==='attendanceRecapPanel')renderRecap();const n=leaveRequests.filter(x=>x.status==='Menunggu').length;$('requestBadge').textContent=n;$('requestBadge').classList.toggle('hidden',!n);}
+function scheduleLiveRender(){if(liveFrame)return;liveFrame=requestAnimationFrame(()=>{liveFrame=0;if(!profile||!currentUser)return;if(activePage==='adminDashboard')cachedRender(activePage,renderAdminDashboard);if(activePage==='adminAttendance'){pageCache.delete(activePage);const tab=activeTab('attendanceTabs');if(tab!=='attendanceTodayPanel')renderAttendanceTab();else{const n=leaveRequests.filter(x=>x.status==='Menunggu').length;$('requestBadge').textContent=n;$('requestBadge').classList.toggle('hidden',!n);}}if(activePage==='studentAcademic')cachedRender(activePage,renderStudentAcademic);if(activePage==='studentAttendance')cachedRender(activePage,renderStudentAttendance);});}
+
 
 function msg(id,text,type=""){const el=$(id);if(!el)return;el.textContent=text||"";el.className="message"+(type?" "+type:"")}
 function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[c]))}
@@ -51,18 +59,20 @@ function setActiveNav(page){
   document.querySelectorAll("[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page===page));
 }
 function showPage(page){
-  document.querySelectorAll(".page").forEach(p=>p.classList.add("hidden"));
-  const el=$(page+"Page"); if(!el)return;
+  const el=$(page+"Page"); if(!el||!profile)return;
+  if((isAdmin()&&!page.startsWith("admin"))||(!isAdmin()&&!page.startsWith("student")))return;
+  document.querySelectorAll(".page").forEach(p=>p.classList.toggle("hidden",p!==el));
+  activePage=page;
   el.classList.remove("hidden"); setActiveNav(page);
   const nav=(isAdmin()?NAV_ADMIN:NAV_STUDENT).find(x=>x[0]===page);
   if(page==="studentHelper"){$("pageTitle").textContent="Isi Kehadiran";$("pageSubtitle").textContent=""} if(nav){$("pageTitle").textContent=nav[3];$("pageSubtitle").textContent=nav[4]}
   if((isAdmin()&&!page.startsWith("admin"))||(!isAdmin()&&!page.startsWith("student"))){el.classList.add("hidden");return;}
-  if(page==="adminDashboard")renderAdminDashboard();
-  if(page==="adminAcademic")renderAdminAcademic();
-  if(page==="adminAttendance")renderAdminAttendance();
-  if(page==="adminSettings")renderSettings();
-  if(page==="studentAcademic")renderStudentAcademic();
-  if(page==="studentAttendance")renderStudentAttendance();
+  if(page==="adminDashboard")cachedRender(page,renderAdminDashboard);
+  if(page==="adminAcademic")cachedRender(page,renderAdminAcademic);
+  if(page==="adminAttendance")cachedRender(page,renderAdminAttendance);
+  if(page==="adminSettings")cachedRender(page,renderSettings);
+  if(page==="studentAcademic")cachedRender(page,renderStudentAcademic);
+  if(page==="studentAttendance")cachedRender(page,renderStudentAttendance);
   if(page==="studentHelper")renderHelperAttendance();
 }
 document.addEventListener("click",e=>{
@@ -76,8 +86,9 @@ function setupTabs(containerId){
     const root=$(containerId).parentElement;
     root.querySelectorAll(".tabs button").forEach(x=>x.classList.toggle("active",x===b));
     root.querySelectorAll(".tab-panel").forEach(p=>p.classList.toggle("hidden",p.id!==b.dataset.tab));
-    if(b.dataset.tab==="attendanceRecapPanel")renderRecap();
-    if(b.dataset.tab==="attendanceRequestsPanel")renderLeaveRequestsAdmin();
+    if(containerId==="attendanceTabs")renderAttendanceTab();
+    if(b.dataset.tab==="academicTablePanel")renderAcademicTable();
+    if(b.dataset.tab==="academicSubjectsPanel")renderSubjects();
   });
 }
 setupTabs("academicTabs"); setupTabs("attendanceTabs");
@@ -97,6 +108,7 @@ async function init(){
 async function handleAuthState(user){
   currentUser=user;
   stopLive();
+  pageCache.clear();chartKeys.clear();attendanceIndex=new WeakMap();activePage="";if(liveFrame)cancelAnimationFrame(liveFrame);liveFrame=0;Object.values(charts).forEach(c=>c.destroy());charts={};
   records=[];summaries=[];users=[];attendance=[];leaveRequests=[];classRoster=[];subjects=[];
   $("app").inert=false;
   $("systemNotice").textContent="";
@@ -199,7 +211,7 @@ function renderAdminDashboard(){
   records.forEach(r=>{const n=String(r.nis);const old=latestByNis.get(n);if(!old||semesterRank(r.semester)>=semesterRank(old.semester))latestByNis.set(n,r)});
   const avgs=[...latestByNis.values()].map(rowAvg).filter(Number.isFinite);
   $("dashAverage").textContent=avgs.length?fmt(avgs.reduce((a,b)=>a+b,0)/avgs.length):"—";
-  const todayRows=finalAttendanceRows().filter(x=>x.date===today());
+  const todayRows=attendanceForDate(today());
   const todayStats=attendanceStats(todayRows);
   $("dashPresent").textContent=todayStats.hadir;
   $("dashAttendanceState").textContent=todayStats.total?`${todayStats.total} siswa tercatat`:"Belum diabsen";
@@ -226,7 +238,7 @@ function renderAttentionList(){
   const issues=[];
   roster.forEach(s=>{
     const nis=String(s.nis);
-    const att30=finalAttendanceRows().filter(x=>String(x.nis)===nis&&x.date>=from&&x.date<=to);
+    const att30=attendanceForNis(nis).filter(x=>x.date>=from&&x.date<=to);
     const stat=attendanceStats(att30);
     const rs=(byNis.get(nis)||[]).sort((a,b)=>semesterRank(a.semester)-semesterRank(b.semester));
     const last=rs.at(-1),prev=rs.at(-2),latestAvg=rowAvg(last),prevAvg=rowAvg(prev);
@@ -289,6 +301,7 @@ function renderTodayAttendanceSummary(rows){
 function renderAdminTrend(){
   const semesters=unique(records.map(r=>r.semester)).sort((a,b)=>semesterRank(a)-semesterRank(b));
   const vals=semesters.map(s=>{const rs=records.filter(r=>String(r.semester)===String(s));const a=rs.map(rowAvg).filter(Number.isFinite);return a.length?a.reduce((x,y)=>x+y,0)/a.length:null});
+  const key=JSON.stringify([semesters,vals]);if(charts.admin&&chartKeys.get("admin")===key)return;chartKeys.set("admin",key);
   charts.admin?.destroy();const ctx=$("adminTrendChart");if(!ctx)return;
   charts.admin=new Chart(ctx,{type:"line",data:{labels:semesters,datasets:[{label:"Rata-rata kelas",data:vals,tension:.25}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{suggestedMin:0,suggestedMax:100}}}});
 }
@@ -298,7 +311,7 @@ function renderAdminAcademic(){
   renderV23Admin();
   const classes=unique(records.map(r=>r.kelas)).sort(),sems=unique(records.map(r=>r.semester)).sort((a,b)=>semesterRank(a)-semesterRank(b));
   fillSelect("academicClassFilter",classes,"Semua kelas");fillSelect("academicSemesterFilter",sems,"Semua semester");
-  renderAcademicTable();renderSubjects();
+  if(activeTab("academicTabs")==="academicTablePanel")renderAcademicTable();if(activeTab("academicTabs")==="academicSubjectsPanel")renderSubjects();
 }
 function fillSelect(id,vals,first){
   const el=$(id);if(!el)return;const old=el.value;
@@ -447,7 +460,8 @@ function attendancePriority(r){
   return 1;
 }
 
-function finalAttendanceRows(rows=attendance){
+function indexAttendance(rows=attendance){
+  const cached=attendanceIndex.get(rows);if(cached)return cached;
   const map=new Map();
   rows.forEach(r=>{
     if(!r?.nis || !r?.date) return;
@@ -457,8 +471,14 @@ function finalAttendanceRows(rows=attendance){
       map.set(key,r);
     }
   });
-  return [...map.values()];
+  const final=[...map.values()],byNis=new Map(),byDate=new Map();
+  for(const row of final){for(const [index,key] of [[byNis,String(row.nis)],[byDate,row.date]]){if(!index.has(key))index.set(key,[]);index.get(key).push(row);}}
+  const result={final,byNis,byDate,map};attendanceIndex.set(rows,result);return result;
 }
+function finalAttendanceRows(rows=attendance){return indexAttendance(rows).final;}
+function attendanceForNis(nis,rows=attendance){return indexAttendance(rows).byNis.get(String(nis))||[];}
+function attendanceForDate(date,rows=attendance){return indexAttendance(rows).byDate.get(date)||[];}
+function attendanceLookup(nis,date,rows=attendance){return indexAttendance(rows).map.get(`${String(nis)}__${String(date)}`);}
 
 function attendanceStats(rows){
   const finalRows=finalAttendanceRows(rows);
@@ -482,9 +502,9 @@ function monthLabel(month){
   return new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric"}).format(new Date(y,m-1,1));
 }
 
-function recordForAttendance(nis,date){return finalAttendanceRows().find(x=>String(x.nis)===String(nis)&&x.date===date)}
+function recordForAttendance(nis,date){return attendanceLookup(nis,date)}
 function attendanceRowHtml(s,date,helper=false){
-  const old=helper?finalAttendanceRows(helperRows).find(x=>String(x.nis)===String(s.nis)&&x.date===date):recordForAttendance(s.nis,date);
+  const old=helper?attendanceLookup(s.nis,date,helperRows):recordForAttendance(s.nis,date);
 
   // For student attendance helper:
   // only approved Izin/Sakit is allowed to prefill.
@@ -543,6 +563,7 @@ function updateAttendanceCounts(){
 async function refreshAttendanceViews(messageId="",successText=""){
   // Always reload Firestore first; recap must never render from stale in-memory attendance.
   await loadRoleData();
+  pageCache.clear();
   renderAttendanceToday();
   renderLeaveRequestsAdmin();
   renderRecap();
@@ -553,12 +574,12 @@ async function refreshAttendanceViews(messageId="",successText=""){
 function renderAdminAttendance(){
   if(!$("attendanceDate").value)$("attendanceDate").value=today();
   if(!$("recapMonth").value)$("recapMonth").value=today().slice(0,7);
-  renderAttendanceToday();renderLeaveRequestsAdmin();renderRecap();
+  renderAttendanceTab();
 }
 $("attendanceDate").addEventListener("change",renderAttendanceToday);
 function renderAttendanceToday(){
   const d=$("attendanceDate").value||today(),list=activeRoster();
-  $("attendanceSavedBanner").classList.toggle("hidden",finalAttendanceRows().filter(x=>x.date===d).length===0);
+  $("attendanceSavedBanner").classList.toggle("hidden",attendanceForDate(d).length===0);
   $("attendanceList").innerHTML=list.map(s=>attendanceRowHtml(s,d,false)).join("")||'<div class="muted">Belum ada daftar siswa.</div>';updateAttendanceCounts();
 }
 $("saveAttendanceBtn").addEventListener("click",async()=>{
@@ -691,7 +712,7 @@ function renderRecap(){
     : `Bulan ${monthLabel(period.month)}`;
 
   $("recapBody").innerHTML=roster.map(s=>{
-    const studentRows=finalAttendanceRows().filter(x=>String(x.nis)===String(s.nis));
+    const studentRows=attendanceForNis(s.nis);
     const selected=period.mode==="custom"
       ? studentRows.filter(x=>x.date>=period.start&&x.date<=period.end)
       : attendanceRowsForMonth(studentRows,period.month);
@@ -855,6 +876,7 @@ $("studentMetricSelect").addEventListener("change",renderStudentChart);$("studen
 function renderStudentChart(){
   const ordered=[...records].sort((a,b)=>semesterRank(a.semester)-semesterRank(b.semester)),metric=$("studentMetricSelect").value;
   const vals=ordered.map(r=>metric==="average"?rowAvg(r):Number(r.scores?.[metric]));
+  const key=JSON.stringify([ordered.map(r=>r.semester),metric,vals]);if(charts.student&&chartKeys.get("student")===key)return;chartKeys.set("student",key);
   charts.student?.destroy();charts.student=new Chart($("studentTrendChart"),{type:"line",data:{labels:ordered.map(r=>r.semester),datasets:[{label:metric==="average"?"Rata-rata":subjectLabel(metric),data:vals,tension:.25}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{suggestedMin:0,suggestedMax:100}}}});
 }
 function renderStudentGrades(){
@@ -1129,10 +1151,10 @@ function renderAdminNotes(){const d=today(),rows=leaveRequests.filter(x=>x.start
 function renderHelperNotes(){const el=$('helperDailyNotes');el.classList.toggle('hidden',!profile?.attendanceHelper);if(!profile?.attendanceHelper)return;const rr=finalAttendanceRows(helperRows).filter(x=>x.date===today()&&x.source==='Pengajuan'&&['Izin','Sakit'].includes(x.status));$('helperNotesBody').innerHTML=rr.map(x=>`<div class="note-row"><b>${esc(x.name||x.nis)}</b><span>${esc(x.status)} · Terkunci</span></div>`).join('')||'<p class="note-empty">Belum ada status izin/sakit yang disetujui.</p>';$('helperNotesDate').textContent=dateID();const state=helperDayState();$('helperDashboardOpen').disabled=!state.allowed;$('helperDashboardOpen').textContent=state.allowed?'Isi Kehadiran Kelas':state.reason;}
 $('helperDashboardOpen').onclick=()=>{if(helperDayState().allowed)showPage('studentHelper')};
 $('notesManage').onclick=()=>{showPage('adminAttendance');document.querySelector('[data-tab="attendanceRequestsPanel"]').click()};
-function startLive(){const uid=currentUser.uid;for(const name of ['attendance','leaveRequests']){let q=db.collection(name);if(!isAdmin())q=q.where('nis','==',String(profile.nis));liveStops.push(q.onSnapshot(snap=>{if(currentUser?.uid!==uid)return;const rows=snap.docs.map(d=>({id:d.id,...d.data()}));const previous=name==='attendance'?attendance:leaveRequests;const same=previous.length===rows.length&&JSON.stringify(previous)===JSON.stringify(rows);if(name==='attendance')attendance=rows;else leaveRequests=rows;if(same)return;if(isAdmin()){if(!$("adminDashboardPage").classList.contains("hidden"))renderAdminDashboard();if(!$("adminAttendancePage").classList.contains("hidden")){renderRecap();renderLeaveRequestsAdmin()}}else{renderV23Student();if(!$('studentAttendancePage').classList.contains('hidden'))renderStudentAttendance()}},e=>console.error('Sinkronisasi',e)))}if(profile.attendanceHelper===true&&!isAdmin()){const cls=String(profile.attendanceHelperClass||profile.kelas||'');if(cls)liveStops.push(db.collection('attendance').where('kelas','==',cls).where('date','==',today()).onSnapshot(q=>{if(currentUser?.uid!==uid)return;helperRows=q.docs.map(d=>({id:d.id,...d.data()}));renderHelperNotes();if(!$('studentHelperPage').classList.contains('hidden')){for(const row of $('helperAttendanceList').querySelectorAll('.att-row')){const r=finalAttendanceRows(helperRows).find(x=>String(x.nis)===row.dataset.nis);if(r&&['Pengajuan','Manual'].includes(r.source)){row.dataset.locked='1';row.dataset.status=r.status;row.querySelector('.status-pill').textContent=r.status+' · Terkunci';row.querySelector('input')?.remove();row.classList.add('approved-lock')}}}},e=>{$('helperNotesBody').textContent='Gagal memuat catatan kelas: '+e.message}));}liveStops.push(db.collection('schoolDays').onSnapshot(q=>{schoolDays.clear();q.forEach(d=>schoolDays.set(d.id,d.data().name));calendarReady=true;renderHolidays();if(isAdmin()&&!$("adminDashboardPage").classList.contains("hidden"))renderTodayAttendanceSummary(finalAttendanceRows().filter(x=>x.date===today()));if(isStudent()){renderHelperNotes();if(!$("studentAttendancePage").classList.contains("hidden"))renderStudentAttendance()}},e=>{calendarReady=false;console.error(e)}))}
-function renderV23Admin(){const st=attendanceStats(attendance.filter(x=>x.date===today()));$('v23AdminNotice').textContent=`Hadir ${st.hadir} · Sakit ${st.sakit} · Izin ${st.izin} · Alpa ${st.alpa} · Belum tercatat ${Math.max(0,activeRoster().length-st.total)} · ${leaveRequests.filter(x=>x.status==='Menunggu').length} pengajuan menunggu`;const el=$('v23StudentSelect'),old=el.value;el.innerHTML=activeRoster().map(x=>`<option value="${esc(x.nis)}">${esc(x.name)}</option>`).join('');if([...el.options].some(x=>x.value===old))el.value=old}
-function renderV23Student(){const st=attendanceStats(attendance.filter(x=>String(x.nis)===String(profile?.nis)));$('v23StudentNotice').textContent=`Kehadiran ${st.percentage}% (${st.hadir}/${st.total} hari) · ${leaveRequests.filter(x=>x.status==='Disetujui').length} pengajuan disetujui · ${leaveRequests.filter(x=>x.status==='Menunggu').length} menunggu`}
-function report(nis){const st=attendanceStats(attendance.filter(x=>String(x.nis)===String(nis)));const rr=records.filter(x=>String(x.nis)===String(nis));const person=isAdmin()?activeRoster().find(x=>String(x.nis)===String(nis)):profile;return `<h2>Laporan individual</h2><p>${esc(person?.name)} · NIS ${esc(nis)} · ${esc(person?.kelas)}</p><p>Hadir ${st.hadir} | Sakit ${st.sakit} | Izin ${st.izin} | Alpa ${st.alpa} | ${st.percentage}%</p><h3>Akademik</h3>${rr.map(x=>`<h4>${esc(x.semester)} · ${fmt(rowAvg(x))}</h4><p>${Object.entries(x.scores||{}).map(([k,v])=>`${esc(subjectLabel(k))}: ${esc(v)}`).join(' · ')}</p>`).join('')}`}
+function startLive(){const uid=currentUser.uid;for(const name of ['attendance','leaveRequests']){let firstServer=true;let q=db.collection(name);if(!isAdmin())q=q.where('nis','==',String(profile.nis));liveStops.push(q.onSnapshot({includeMetadataChanges:true},snap=>{if(currentUser?.uid!==uid)return;const previous=name==='attendance'?attendance:leaveRequests;if(snap.metadata.fromCache)return;const changes=snap.docChanges();const map=new Map(previous.map(x=>[x.id,x]));let changed=false;if(!snap.metadata.fromCache){const ids=new Set(snap.docs.map(d=>d.id));for(const id of map.keys())if(!ids.has(id)){map.delete(id);changed=true;}}const incoming=firstServer?snap.docs.map(doc=>({type:"modified",doc})):changes;firstServer=false;for(const c of incoming){const id=c.doc.id;if(c.type==='removed'){changed=map.delete(id)||changed;continue;}const row={id,...c.doc.data()};const old=map.get(id);if(!old||JSON.stringify(old)!==JSON.stringify(row)){map.set(id,row);changed=true;}}if(!changed)return;const rows=[...map.values()];if(name==='attendance')attendance=rows;else leaveRequests=rows;scheduleLiveRender();},e=>console.error('Sinkronisasi',e)))}if(profile.attendanceHelper===true&&!isAdmin()){const cls=String(profile.attendanceHelperClass||profile.kelas||'');if(cls)liveStops.push(db.collection('attendance').where('kelas','==',cls).where('date','==',today()).onSnapshot(q=>{if(currentUser?.uid!==uid)return;helperRows=q.docs.map(d=>({id:d.id,...d.data()}));renderHelperNotes();if(!$('studentHelperPage').classList.contains('hidden')){for(const row of $('helperAttendanceList').querySelectorAll('.att-row')){const r=attendanceLookup(row.dataset.nis,today(),helperRows);if(r&&['Pengajuan','Manual'].includes(r.source)){row.dataset.locked='1';row.dataset.status=r.status;row.querySelector('.status-pill').textContent=r.status+' · Terkunci';row.querySelector('input')?.remove();row.classList.add('approved-lock')}}}},e=>{$('helperNotesBody').textContent='Gagal memuat catatan kelas: '+e.message}));}liveStops.push(db.collection('schoolDays').onSnapshot(q=>{schoolDays.clear();q.forEach(d=>schoolDays.set(d.id,d.data().name));calendarReady=true;renderHolidays();if(isAdmin()&&!$("adminDashboardPage").classList.contains("hidden"))renderTodayAttendanceSummary(attendanceForDate(today()));if(isStudent()){renderHelperNotes();if(!$("studentAttendancePage").classList.contains("hidden"))renderStudentAttendance()}},e=>{calendarReady=false;console.error(e)}))}
+function renderV23Admin(){const st=attendanceStats(attendanceForDate(today()));$('v23AdminNotice').textContent=`Hadir ${st.hadir} · Sakit ${st.sakit} · Izin ${st.izin} · Alpa ${st.alpa} · Belum tercatat ${Math.max(0,activeRoster().length-st.total)} · ${leaveRequests.filter(x=>x.status==='Menunggu').length} pengajuan menunggu`;const el=$('v23StudentSelect'),old=el.value;el.innerHTML=activeRoster().map(x=>`<option value="${esc(x.nis)}">${esc(x.name)}</option>`).join('');if([...el.options].some(x=>x.value===old))el.value=old}
+function renderV23Student(){const st=attendanceStats(attendanceForNis(profile?.nis));$('v23StudentNotice').textContent=`Kehadiran ${st.percentage}% (${st.hadir}/${st.total} hari) · ${leaveRequests.filter(x=>x.status==='Disetujui').length} pengajuan disetujui · ${leaveRequests.filter(x=>x.status==='Menunggu').length} menunggu`}
+function report(nis){const st=attendanceStats(attendanceForNis(nis));const rr=records.filter(x=>String(x.nis)===String(nis));const person=isAdmin()?activeRoster().find(x=>String(x.nis)===String(nis)):profile;return `<h2>Laporan individual</h2><p>${esc(person?.name)} · NIS ${esc(nis)} · ${esc(person?.kelas)}</p><p>Hadir ${st.hadir} | Sakit ${st.sakit} | Izin ${st.izin} | Alpa ${st.alpa} | ${st.percentage}%</p><h3>Akademik</h3>${rr.map(x=>`<h4>${esc(x.semester)} · ${fmt(rowAvg(x))}</h4><p>${Object.entries(x.scores||{}).map(([k,v])=>`${esc(subjectLabel(k))}: ${esc(v)}`).join(' · ')}</p>`).join('')}`}
 function printReport(nis){const w=window.open('','_blank');if(!w)return alert('Izinkan pop-up untuk mencetak.');w.document.write('<!doctype html><html><head><title>Laporan PakKom</title><style>body{font:15px Arial;padding:32px}h2{color:#23466a}</style></head><body>'+report(nis)+'</body></html>');w.document.close();w.print()}
 function dialog(html){$('v23Detail').innerHTML=html;$('v23Dialog').showModal()}
 $('v23Close').onclick=()=>$('v23Dialog').close();$('v23MyReport').onclick=()=>printReport(profile.nis);
