@@ -78,6 +78,8 @@ service cloud.firestore {
           isHelper()
           && request.resource.data.kelas == helperClass()
           && request.resource.data.source == "Petugas Siswa"
+          && request.resource.data.helperUid == request.auth.uid
+          && !exists(/databases/$(database)/documents/schoolDays/$(request.resource.data.date))
           && (
             request.resource.data.status == "Hadir"
             || request.resource.data.status == "Alpa"
@@ -90,7 +92,12 @@ service cloud.firestore {
           && resource.data.kelas == helperClass()
           && request.resource.data.kelas == helperClass()
           && resource.data.source != "Pengajuan"
+          && resource.data.source != "Manual"
+          && resource.data.nis == request.resource.data.nis
+          && resource.data.date == request.resource.data.date
           && request.resource.data.source == "Petugas Siswa"
+          && request.resource.data.helperUid == request.auth.uid
+          && !exists(/databases/$(database)/documents/schoolDays/$(request.resource.data.date))
           && (
             request.resource.data.status == "Hadir"
             || request.resource.data.status == "Alpa"
@@ -115,6 +122,9 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
+    match /schoolDays/{date} { allow read: if hasProfile(); allow write: if isAdmin(); }
+    match /coaching/{id} { allow read, create, update, delete: if isAdmin(); }
+    match /auditLog/{id} { allow read: if isAdmin(); allow create: if isAdmin() && request.resource.data.actor == request.auth.uid; allow update, delete: if false; }
     match /{document=**} {
       allow read, write: if false;
     }
