@@ -79,6 +79,8 @@ service cloud.firestore {
           && request.resource.data.kelas == helperClass()
           && request.resource.data.source == "Petugas Siswa"
           && request.resource.data.helperUid == request.auth.uid
+          && request.resource.data.keys().hasOnly(["nis","name","kelas","date","status","note","source","helperUid","updatedAt"])
+          && request.resource.data.note == ""
           && !exists(/databases/$(database)/documents/schoolDays/$(request.resource.data.date))
           && (
             request.resource.data.status == "Hadir"
@@ -97,6 +99,8 @@ service cloud.firestore {
           && resource.data.date == request.resource.data.date
           && request.resource.data.source == "Petugas Siswa"
           && request.resource.data.helperUid == request.auth.uid
+          && request.resource.data.keys().hasOnly(["nis","name","kelas","date","status","note","source","helperUid","updatedAt"])
+          && request.resource.data.note == ""
           && !exists(/databases/$(database)/documents/schoolDays/$(request.resource.data.date))
           && (
             request.resource.data.status == "Hadir"
