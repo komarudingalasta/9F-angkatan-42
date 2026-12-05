@@ -174,3 +174,6 @@ Dashboard command center, status absensi harian, panel Perlu Perhatian, kalender
 - H/S/I/A, Hari Tercatat, dan % Hadir dihitung dari status final pada rentang yang dipilih.
 - Validasi mencegah tanggal akhir lebih kecil dari tanggal mulai.
 - Firestore Rules tidak berubah.
+
+## V23.0 — kandidat rilis
+Deploy firestore.rules terlebih dahulu, kemudian seluruh file web. Tidak perlu migrasi atau hapus data. Koleksi baru schoolDays, coaching, auditLog dibuat saat digunakan. Audit hanya koreksi manual status kehadiran; bukan audit semua operasi. PDF melalui dialog cetak browser. Notifikasi berupa ringkasan dalam aplikasi. Listener kehadiran dan pengajuan aktif selama login; penggunaan kuota bergantung aktivitas. Kalender custom menutup akses petugas; aturan hari ini dan akhir pekan masih sebagian di sisi klien. Uji dengan akun admin, siswa, petugas pada proyek uji sebelum produksi. Integrasi Firebase dan Apps Script belum diuji langsung.
