@@ -184,3 +184,11 @@ Daily Notes, Ocean Blue, checkbox petugas, isolasi data kelas dari data pribadi,
 
 ## V23.2 — Clean & Compact UI
 Update dari V23.1: navigasi admin Beranda/Siswa/Kehadiran/Lainnya, siswa tiga menu, logout di Lainnya, notes adaptif, tanggal dashboard Indonesia, ikon SVG lokal bergaya Lucide, warna status dan manifest Ocean Blue. Profil siswa dipindahkan ke Siswa; pemeliharaan ke Lainnya. Rules dan konfigurasi Firebase tidak berubah. Manifest tidak menambahkan service worker atau mode offline. Browser/PWA lama mungkin perlu dibuka ulang atau dipasang ulang untuk memperbarui warna. Pemeriksaan statis: node --check, ID HTML unik, referensi ID (empat ID dialog dinamis), perbandingan rules. Belum diuji pada Firebase live atau perangkat fisik. Pembatasan akses petugas dan privasi pada rules V23.1 tetap merupakan keterbatasan versi dasar.
+
+
+## V23.3 Performance
+- Parallel role-scoped Firestore reads and calendar load; data committed together.
+- App shell visible during loading; actions disabled until initial data is ready.
+- Excel library loaded only for import/export.
+- Identical attendance/leave snapshots skip redundant rendering.
+- No persistent student-data cache, no schema or rules changes. Full history and initial listener reads remain; live Firebase and browser regression tests pending.
