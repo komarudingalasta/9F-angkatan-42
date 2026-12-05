@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#1559b7">
   <title>PakKom Student Analytics</title>
-  <link rel="stylesheet" href="style.css?v=23.0">
+  <link rel="stylesheet" href="style.css?v=23.1">
 </head>
 <body>
 <div id="bootScreen" class="startup-screen">
@@ -55,10 +55,15 @@
     </header>
 
     <!-- ADMIN -->
-    <section id="adminDashboardPage" class="page admin-page hidden">
+    <div id="systemNotice" role="status" class="system-notice"></div><section id="adminDashboardPage" class="page admin-page hidden">
       <div class="hero">
         <div><span class="eyebrow">RINGKASAN</span><h3>Halo, <span id="adminGreeting">Admin</span></h3><p>Kondisi akademik dan kehadiran kelas.</p></div>
       </div>
+        <div class="card daily-hero">
+          <span class="eyebrow">KEHADIRAN HARI INI</span><h3 id="todayAttendanceTitle">Status absensi</h3>
+          <div id="todayAttendanceSummary" class="today-summary"></div>
+          <button class="btn primary wide" type="button" data-page="adminAttendance">Buka Kehadiran</button>
+        </div><section class="daily-notes"><h3>Catatan Hari Ini</h3><small id="adminNotesDate"></small><div id="adminNotesBody"></div><button id="notesManage" class="btn ghost wide">Kelola Pengajuan</button></section>
       <div class="stats-grid">
         <article class="stat"><small>Siswa</small><strong id="dashStudentCount">0</strong><span>kelas aktif</span></article>
         <article class="stat"><small>Rata-rata terbaru</small><strong id="dashAverage">—</strong><span>akademik kelas</span></article>
@@ -71,11 +76,7 @@
           <div id="attentionList" class="attention-list"></div>
           <button id="showAllAttentionBtn" class="btn ghost wide hidden" type="button">Lihat semua siswa</button>
         </div>
-        <div class="card">
-          <span class="eyebrow">KEHADIRAN HARI INI</span><h3 id="todayAttendanceTitle">Status absensi</h3>
-          <div id="todayAttendanceSummary" class="today-summary"></div>
-          <button class="btn primary wide" type="button" data-page="adminAttendance">Buka Kehadiran</button>
-        </div>
+
       </div>
       <div class="card">
         <div class="section-head"><div><span class="eyebrow">AKADEMIK</span><h3>Rata-rata per semester</h3></div></div>
@@ -212,7 +213,7 @@
     </section>
 
     <!-- STUDENT -->
-    <section id="studentAcademicPage" class="page student-page hidden"><div class="card v23-panel"><h3>Ringkasan saya</h3><div id="v23StudentNotice"></div><button id="v23MyReport" class="btn ghost">Cetak laporan saya</button></div>
+    <section id="studentAcademicPage" class="page student-page hidden"><section id="helperDailyNotes" class="daily-notes hidden"><h3>Catatan Kehadiran Hari Ini</h3><small id="helperNotesDate"></small><div id="helperNotesBody">Memuat catatan…</div><button id="helperDashboardOpen" class="btn primary wide">Isi Kehadiran Kelas</button></section><div class="card v23-panel"><h3>Ringkasan saya</h3><div id="v23StudentNotice"></div><button id="v23MyReport" class="btn ghost">Cetak laporan saya</button></div>
       <div class="student-hero">
         <span class="eyebrow">AKADEMIK SAYA</span><h2 id="studentGreeting">Selamat datang</h2><p id="studentMeta"></p>
         <div class="student-metrics">
@@ -257,7 +258,7 @@
 
     <section id="studentHelperPage" class="page student-page hidden">
       <div class="card">
-        <div class="section-head responsive"><div><span class="eyebrow">PETUGAS KEHADIRAN</span><h3 id="helperTitle">Isi Kehadiran Kelas</h3><p>Setiap hari daftar dimulai ulang dengan status default Hadir. Hanya Izin/Sakit yang sudah disetujui admin yang otomatis terisi dan terkunci.</p></div><button id="backToStudentAttendanceBtn" class="btn ghost" type="button">Kembali</button></div>
+        <div class="section-head responsive"><div><span class="eyebrow">PETUGAS KEHADIRAN</span><h3 id="helperTitle">Isi Kehadiran Kelas</h3><p>Centang siswa yang tidak hadir. Hasil yang sudah disimpan tetap tampil; status dari admin terkunci.</p></div><button id="backToStudentAttendanceBtn" class="btn ghost" type="button">Kembali</button></div>
         <div id="helperApprovedInfo" class="helper-approved-info hidden"></div>
         <div id="helperAttendanceList" class="attendance-list"></div>
         <div class="sticky-actions"><div id="helperSaveMessage" class="message"></div><button id="saveHelperAttendanceBtn" class="btn primary" type="button">Simpan Kehadiran</button></div>
@@ -305,10 +306,10 @@
 <dialog id="v23Dialog"><button id="v23Close" class="btn ghost">Tutup</button><div id="v23Detail"></div></dialog>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="firebase-config.js?v=23.0"></script>
+<script src="firebase-config.js?v=23.1"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="app.js?v=23.0"></script>
+<script src="app.js?v=23.1"></script>
 </body>
 </html>
