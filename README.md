@@ -181,3 +181,6 @@ Deploy firestore.rules terlebih dahulu, kemudian seluruh file web. Tidak perlu m
 
 ## V23.1
 Daily Notes, Ocean Blue, checkbox petugas, isolasi data kelas dari data pribadi, kalender gagal tidak memblokir login. Publish firestore.rules. Catatan: akses helper ke dokumen attendance lama masih mencakup field note; UI tidak menampilkan alasan. Rules belum diuji emulator. Listener kelas memakai tanggal saat login; buka ulang aplikasi setelah pergantian hari.
+
+## V23.2 — Clean & Compact UI
+Update dari V23.1: navigasi admin Beranda/Siswa/Kehadiran/Lainnya, siswa tiga menu, logout di Lainnya, notes adaptif, tanggal dashboard Indonesia, ikon SVG lokal bergaya Lucide, warna status dan manifest Ocean Blue. Profil siswa dipindahkan ke Siswa; pemeliharaan ke Lainnya. Rules dan konfigurasi Firebase tidak berubah. Manifest tidak menambahkan service worker atau mode offline. Browser/PWA lama mungkin perlu dibuka ulang atau dipasang ulang untuk memperbarui warna. Pemeriksaan statis: node --check, ID HTML unik, referensi ID (empat ID dialog dinamis), perbandingan rules. Belum diuji pada Firebase live atau perangkat fisik. Pembatasan akses petugas dan privasi pada rules V23.1 tetap merupakan keterbatasan versi dasar.
