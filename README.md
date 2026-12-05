@@ -192,3 +192,12 @@ Update dari V23.1: navigasi admin Beranda/Siswa/Kehadiran/Lainnya, siswa tiga me
 - Excel library loaded only for import/export.
 - Identical attendance/leave snapshots skip redundant rendering.
 - No persistent student-data cache, no schema or rules changes. Full history and initial listener reads remain; live Firebase and browser regression tests pending.
+
+
+## V23.4 Fast Navigation Engine
+- Indeks kehadiran dalam memori berdasarkan NIS, tanggal dan pasangan NIS/tanggal; cache berdasarkan identitas array.
+- Cache render halaman utama selama sesi, invalidasi berdasarkan data dan tanggal. Tab admin dirender saat aktif. Halaman petugas tetap membaca data saat dibuka dan sebelum menyimpan.
+- Listener kehadiran/pengajuan menggunakan perubahan dokumen dan penggabungan render per frame. Listener kelas dan kalender tetap aktif. Grafik tidak dibuat ulang bila seri sama.
+- Rules, konfigurasi Firebase, CSS dan manifest tidak berubah. Tidak ada migrasi.
+- Uji Node: sintaks, kesetaraan statistik 36 siswa/14.184 dokumen, prioritas pengajuan dan indeks tanggal. Belum diuji browser, Firebase langsung, seluruh regresi, atau waktu navigasi HP.
+- Cache hanya dalam memori; tidak ada cache persisten. Tabel belum memakai virtualisasi.
