@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#1559b7">
   <title>PakKom Student Analytics</title>
-  <link rel="stylesheet" href="style.css?v=22.7">
+  <link rel="stylesheet" href="style.css?v=23.0">
 </head>
 <body>
 <div id="bootScreen" class="startup-screen">
@@ -65,7 +65,7 @@
         <article class="stat"><small>Kehadiran hari ini</small><strong id="dashPresent">0</strong><span id="dashAttendanceState">Belum diperiksa</span></article>
         <article class="stat actionable" data-page="adminAttendance"><small>Pengajuan menunggu</small><strong id="dashPending">0</strong><span>Buka pengajuan →</span></article>
       </div>
-      <div class="dashboard-grid">
+      <div class="card v23-panel"><h3>Pusat tindakan</h3><div id="v23AdminNotice"></div><div class="v23-actions"><button id="v23Integrity" class="btn ghost">Periksa integritas</button><button id="v23Refresh" class="btn ghost">Sinkronkan</button><button id="v23Audit" class="btn ghost">Riwayat koreksi</button></div><div id="v23IntegrityResult"></div><h3>Profil siswa</h3><select id="v23StudentSelect"></select><button id="v23OpenProfile" class="btn primary">Buka profil</button></div><div class="dashboard-grid">
         <div class="card attention-card">
           <div class="section-head"><div><span class="eyebrow">PERLU PERHATIAN</span><h3>Siswa yang perlu ditindaklanjuti</h3></div><span id="attentionCount" class="attention-count">0</span></div>
           <div id="attentionList" class="attention-list"></div>
@@ -154,7 +154,7 @@
               </div>
             </div>
           </div>
-        <div class="table-scroll"><table><thead><tr><th>NIS</th><th>Nama</th><th>H</th><th>S</th><th>I</th><th>A</th><th>Hari Tercatat</th><th>% Hadir</th></tr></thead><tbody id="recapBody"></tbody></table></div></div>
+        <button id="v23Export" class="btn ghost">Unduh Excel periode ini</button><div class="table-scroll"><table><thead><tr><th>NIS</th><th>Nama</th><th>H</th><th>S</th><th>I</th><th>A</th><th>Hari Tercatat</th><th>% Hadir</th></tr></thead><tbody id="recapBody"></tbody></table></div></div>
       </div>
 
       <div id="attendanceUploadPanel" class="tab-panel hidden">
@@ -170,7 +170,7 @@
       </div>
     </section>
 
-    <section id="adminSettingsPage" class="page admin-page hidden">
+    <section id="adminSettingsPage" class="page admin-page hidden"><div class="card"><h3>Kalender sekolah</h3><input id="v23HolidayDate" type="date"><input id="v23HolidayName" placeholder="Nama libur"><button id="v23HolidaySave" class="btn primary">Tambah libur</button><div id="v23Holidays"></div></div>
       <div class="card">
         <div class="section-head responsive">
           <div>
@@ -212,7 +212,7 @@
     </section>
 
     <!-- STUDENT -->
-    <section id="studentAcademicPage" class="page student-page hidden">
+    <section id="studentAcademicPage" class="page student-page hidden"><div class="card v23-panel"><h3>Ringkasan saya</h3><div id="v23StudentNotice"></div><button id="v23MyReport" class="btn ghost">Cetak laporan saya</button></div>
       <div class="student-hero">
         <span class="eyebrow">AKADEMIK SAYA</span><h2 id="studentGreeting">Selamat datang</h2><p id="studentMeta"></p>
         <div class="student-metrics">
@@ -302,12 +302,13 @@
   </div>
 </div>
 
+<dialog id="v23Dialog"><button id="v23Close" class="btn ghost">Tutup</button><div id="v23Detail"></div></dialog>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="firebase-config.js?v=22.7"></script>
+<script src="firebase-config.js?v=23.0"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="app.js?v=22.7"></script>
+<script src="app.js?v=23.0"></script>
 </body>
 </html>
