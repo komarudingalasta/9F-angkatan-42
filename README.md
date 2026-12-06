@@ -272,3 +272,6 @@ Identitas dokumen pada profil admin (users/{uid}.documentIdentity). Logo dan tan
 
 ## V23.8.7.1
 Calendar logic integrated into app.js before init(). Remove obsolete calendar.js after deployment. Firestore rules unchanged.
+
+## V23.8.8
+Admin: hapus per siswa (centang satu), beberapa siswa, satu tanggal, atau pengajuan. Kalender dapat menyimpan libur dan menghapus data dalam satu batch. Pengajuan lintas tanggal memakai excludedDates. Maksimal 500 operasi per batch. Rules tidak berubah.
