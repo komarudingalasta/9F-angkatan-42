@@ -7,7 +7,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <title>PakKom Student Analytics</title>
-  <link rel="stylesheet" href="style.css?v=23.6.2">
+  <link rel="stylesheet" href="style.css?v=23.7">
 </head>
 <body>
 <div id="bootScreen" class="startup-screen">
@@ -86,7 +86,7 @@
       </div>
     </section>
 
-    <section id="adminAcademicPage" class="page admin-page hidden"><button class="card aw-entry" data-open-awards type="button"><span aria-hidden="true">★</span><span><strong>Student Awards</strong><small>Kelola penghargaan dan sertifikat kelas</small></span><span aria-hidden="true">›</span></button><div class="card profile-quick"><h3>Profil siswa</h3><select id="v23StudentSelect"></select><button id="v23OpenProfile" class="btn primary">Buka profil</button></div>
+    <section id="adminAcademicPage" class="page admin-page hidden"><button class="card aw-entry" data-open-awards type="button"><span aria-hidden="true">★</span><span><strong>Student Awards</strong><small>Kelola penghargaan dan sertifikat kelas</small></span><span aria-hidden="true">›</span></button><div class="card profile-quick"><h3>Daftar siswa</h3><input id="rosterSearch" placeholder="Cari siswa"><div id="rosterList" class="roster-list"></div><div hidden><select id="v23StudentSelect"></select><button id="v23OpenProfile" class="btn primary">Buka profil</button></div></div>
       <div class="tabs" id="academicTabs">
         <button data-tab="academicTablePanel" class="active">Data Nilai</button>
         <button data-tab="academicUploadPanel">Upload Excel</button>
@@ -215,7 +215,7 @@
     </section>
 
     <!-- STUDENT -->
-    <section id="studentSettingsPage" class="page student-page hidden"><div class="card"><h3>Akun saya</h3><button class="btn ghost" data-open-awards type="button">Penghargaan saya</button><button id="mobileLogoutBtn" class="btn ghost danger" type="button"><span data-icon="logout"></span> Keluar</button></div></section>
+    <section id="studentSettingsPage" class="page student-page hidden"><div class="card"><h3>Akun saya</h3><label>Foto profil <input id="myPhoto" type="file" accept="image/*"></label><button id="removePhoto" class="btn ghost">Hapus foto</button><p id="photoStatus" role="status"></p><button class="btn ghost" data-open-awards type="button">Penghargaan saya</button><button id="mobileLogoutBtn" class="btn ghost danger" type="button"><span data-icon="logout"></span> Keluar</button></div></section>
     <section id="studentAcademicPage" class="page student-page hidden"><section id="helperDailyNotes" class="daily-notes hidden"><h3><span data-icon="notebook"></span> Catatan Kehadiran Hari Ini</h3><small id="helperNotesDate"></small><div id="helperNotesBody">Memuat catatan…</div><button id="helperDashboardOpen" class="btn primary wide">Isi Kehadiran Kelas</button></section><div class="card v23-panel"><h3>Ringkasan saya</h3><div id="v23StudentNotice"></div><button id="v23MyReport" class="btn ghost">Cetak laporan saya</button></div>
       <div class="student-hero">
         <span class="eyebrow">AKADEMIK SAYA</span><h2 id="studentGreeting">Selamat datang</h2><p id="studentMeta"></p>
@@ -306,16 +306,17 @@
   </div>
 </div>
 
-<dialog id="awardsDialog" aria-label="Student Awards"><div class="aw-top"><strong>PakKom · Student Awards</strong><button id="awardsClose" class="btn ghost" type="button">Tutup</button></div><div id="awardsDetail"></div></dialog>
+<section id="awardsDialog" class="aw-page hidden" aria-label="Student Awards"><div class="aw-top"><strong>PakKom · Student Awards</strong><button id="awardsClose" class="btn ghost" type="button">Tutup</button></div><div id="awardsDetail"></div></section>
 <dialog id="v23Dialog"><button id="v23Close" class="btn ghost">Tutup</button><div id="v23Detail"></div></dialog>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 
-<script src="firebase-config.js?v=23.3"></script>
+<script src="firebase-config.js?v=23.7"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="progress-report.js?v=23.5"></script>
-<script src="awards.js?v=23.6.2"></script>
-<script src="app.js?v=23.6.2"></script>
+<script src="pdf-engine-v237.js"></script>
+<script src="progress-report-v237.js"></script>
+<script src="awards-v237.js"></script>
+<script src="app-v237.js"></script>
 </body>
 </html>

@@ -210,3 +210,6 @@ Publish firestore.rules sebelum memakai menu Student Awards. Admin membuka menu 
 
 ## V23.6.2
 Awards: dependency injection from private app scope, separate responsive workspace, indexed candidate calculations, contextual fields, session reset. Firestore rules unchanged.
+
+## V23.7 (candidate)
+Upload all changed files together, publish firestore.rules for studentPhotos. Versioned JS filenames are intentional. PDF uses lazy jsPDF CDN; internet needed on first use. Existing HTML preview is not pixel-identical to direct PDF. Awards uses explicit context and full-screen section. Photo is compressed JPEG in a separate UID document, readable by owner and admin only. Existing attendance rules are retained. No migration or deletion. Live Firebase and mobile regression remain to be verified.

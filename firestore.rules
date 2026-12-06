@@ -129,6 +129,15 @@ service cloud.firestore {
     match /schoolDays/{date} { allow read: if hasProfile(); allow write: if isAdmin(); }
     match /coaching/{id} { allow read, create, update, delete: if isAdmin(); }
     match /auditLog/{id} { allow read: if isAdmin(); allow create: if isAdmin() && request.resource.data.actor == request.auth.uid; allow update, delete: if false; }
+    match /studentPhotos/{uid} {
+      allow get: if isAdmin() || (isStudent() && request.auth.uid == uid);
+      allow create, update: if isStudent() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['photo'])
+        && request.resource.data.photo is string
+        && request.resource.data.photo.size() <= 120000
+        && request.resource.data.photo.matches('data:image/jpeg;base64,[A-Za-z0-9+/=]+');
+      allow delete: if isStudent() && request.auth.uid == uid;
+    }
     match /awards/{id} {
       allow read: if isAdmin() || (isStudent() && resource.data.nis == myNis());
       allow create, update, delete: if isAdmin();
