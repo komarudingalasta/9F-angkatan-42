@@ -278,3 +278,6 @@ Admin: hapus per siswa (centang satu), beberapa siswa, satu tanggal, atau pengaj
 
 ## V23.8.9 Bento Achievement
 Tabs awards, responsive cards, transaction-based draft deletion, Bento vector PDF. Uses built-in Helvetica pending custom font integration. Rules unchanged.
+
+## V23.9.0 Smart Sync
+Admin attendance listener limited to today; historical data retained in session. Use Pemeliharaan data > Sinkronkan for changes to past dates from other devices. Attendance corrections reload affected dates where known; grade and account changes reload relevant collections. Award tabs reuse current list; delete transaction retained. Calendar admin uses explicit refresh. No persistent storage of student data added. Rules unchanged.
