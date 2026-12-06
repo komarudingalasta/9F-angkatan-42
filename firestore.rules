@@ -81,7 +81,7 @@ service cloud.firestore {
           && request.resource.data.helperUid == request.auth.uid
           && request.resource.data.keys().hasOnly(["nis","name","kelas","date","status","note","source","helperUid","updatedAt"])
           && request.resource.data.note == ""
-          && !exists(/databases/$(database)/documents/schoolDays/$(request.resource.data.date))
+          && (!exists(/databases/$(database)/documents/schoolDays/$(request.resource.data.date)) || get(/databases/$(database)/documents/schoolDays/$(request.resource.data.date)).data.kind == "active")
           && (
             request.resource.data.status == "Hadir"
             || request.resource.data.status == "Alpa"
@@ -101,7 +101,7 @@ service cloud.firestore {
           && request.resource.data.helperUid == request.auth.uid
           && request.resource.data.keys().hasOnly(["nis","name","kelas","date","status","note","source","helperUid","updatedAt"])
           && request.resource.data.note == ""
-          && !exists(/databases/$(database)/documents/schoolDays/$(request.resource.data.date))
+          && (!exists(/databases/$(database)/documents/schoolDays/$(request.resource.data.date)) || get(/databases/$(database)/documents/schoolDays/$(request.resource.data.date)).data.kind == "active")
           && (
             request.resource.data.status == "Hadir"
             || request.resource.data.status == "Alpa"
