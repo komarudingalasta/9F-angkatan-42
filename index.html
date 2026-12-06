@@ -8,8 +8,8 @@
 <link href="manifest.webmanifest" rel="manifest"/>
 <link href="icon.svg" rel="icon" type="image/svg+xml"/>
 <title>PakKom Student Analytics</title>
-<link href="style.css?v=23.8.7.1" rel="stylesheet"/>
-<link rel="stylesheet" href="calendar.css?v=23.8.7.1">
+<link href="style.css?v=23.8.8" rel="stylesheet"/>
+<link rel="stylesheet" href="calendar.css?v=23.8.8">
 </head>
 <body>
 <div class="startup-screen" id="bootScreen">
@@ -151,7 +151,7 @@
 <div class="section-head responsive"><div><span class="eyebrow">KEHADIRAN</span><h3>Isi Kehadiran</h3><p>Semua siswa default Hadir. Klik hanya yang tidak hadir.</p></div><input id="attendanceDate" type="date"/></div>
 <div class="saved-banner hidden" id="attendanceSavedBanner"><span data-icon="check"></span> Kehadiran tanggal ini sudah tersimpan. Rekap dan tampilan siswa menggunakan data final tanggal ini.</div>
 <div class="status-summary"><span>H <b id="countH">0</b></span><span>S <b id="countS">0</b></span><span>I <b id="countI">0</b></span><span>A <b id="countA">0</b></span></div>
-<div class="attendance-list" id="attendanceList"></div>
+<p id="attendanceActual" class="muted"></p><div class="attendance-list" id="attendanceList"></div><div class="sc-actions"><button class="btn ghost" id="deleteSelectedBtn" type="button">Hapus siswa terpilih</button><button class="btn ghost" id="deleteDayBtn" type="button" style="color:#b83c3c">Hapus seluruh kehadiran tanggal ini</button></div>
 <div class="sticky-actions"><div class="message" id="attendanceSaveMessage"></div><button class="btn primary" id="saveAttendanceBtn" type="button">Simpan Kehadiran</button></div>
 </div>
 </div></div><div class="clean-sub hidden" data-subpanel="requests"><button class="clean-back" data-subback="" type="button">‹ Kembali</button><h3 class="clean-title">Pengajuan izin &amp; sakit</h3><div class="tab-panel" id="attendanceRequestsPanel">
@@ -271,14 +271,14 @@
 <section aria-label="Student Awards" class="aw-page hidden" id="awardsDialog"><div class="aw-top"><strong>Student Awards</strong><button class="btn ghost" id="awardsClose" type="button">Kembali</button></div><div id="awardsDetail"></div></section>
 <dialog id="v23Dialog"><button class="btn ghost" id="v23Close">Tutup</button><div id="v23Detail"></div></dialog>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-<script src="firebase-config.js?v=23.8.7.1"></script>
+<script src="firebase-config.js?v=23.8.8"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="identity.js?v=23.8.7.1"></script>
-<script src="pdf-engine.js?v=23.8.7.1"></script>
-<script src="progress-report.js?v=23.8.7.1"></script>
-<script src="awards.js?v=23.8.7.1"></script>
-<script src="app.js?v=23.8.7.1"></script>
+<script src="identity.js?v=23.8.8"></script>
+<script src="pdf-engine.js?v=23.8.8"></script>
+<script src="progress-report.js?v=23.8.8"></script>
+<script src="awards.js?v=23.8.8"></script>
+<script src="app.js?v=23.8.8"></script>
 </body>
 </html>
