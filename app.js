@@ -558,7 +558,7 @@ function attendanceRowHtml(s,date,helper=false){
       data-locked="${locked?"1":"0"}">
     <div>
       <b>${esc(s.name||s.nama||"-")}</b>
-      <small>NIS ${esc(s.nis)}${esc(helperNote)}</small>
+      <small>NIS ${esc(s.nis)}${esc(helperNote)}</small><label><input type="checkbox" data-delete-select value="${esc(s.nis)}"> Pilih hapus</label>
       <div class="status-picker hidden">
         ${choices.map(x=>`<button type="button" data-status-pick="${x}" data-status-label="${label(x)}">${label(x)}</button>`).join("")}
       </div>
@@ -568,7 +568,7 @@ function attendanceRowHtml(s,date,helper=false){
 }
 function bindAttendanceList(id,onChange){
   $(id).onclick=e=>{
-    const row=e.target.closest(".att-row");if(!row||row.dataset.locked==="1")return;
+    if(e.target.closest("label")||e.target.matches("[data-delete-select]"))return;const row=e.target.closest(".att-row");if(!row||row.dataset.locked==="1")return;
     const pick=e.target.closest("[data-status-pick]");
     if(pick){e.stopPropagation();row.dataset.status=pick.dataset.statusPick;row.querySelector(".status-pill").textContent=pick.dataset.statusLabel||pick.dataset.statusPick;row.querySelector(".status-picker").classList.add("hidden");onChange?.();return}
     row.querySelector(".status-picker").classList.toggle("hidden");
@@ -598,12 +598,56 @@ function renderAdminAttendance(){
   renderAttendanceTab();
 }
 $("attendanceDate").addEventListener("change",renderAttendanceToday);
+
+let attendanceDeleting=false;
+function leaveCovers(r,d){return r.startDate<=d&&(r.endDate||r.startDate)>=d&&!(r.excludedDates||[]).includes(d);}
+async function removeAttendance({dates=[],nis=null,requestId=null,holiday=null}){
+ if(!isAdmin()||attendanceDeleting)return false;
+ attendanceDeleting=true; const uid=currentUser.uid;
+ try{
+  const [a,l]=await Promise.all([db.collection('attendance').get({source:'server'}),db.collection('leaveRequests').get({source:'server'})]);
+  const requests=l.docs.map(x=>({id:x.id,...x.data()}));
+  const req=requestId?requests.find(x=>x.id===requestId):null;
+  if(requestId&&!req)throw Error('Pengajuan sudah tidak tersedia');
+  const selected=new Set(dates), students=nis?new Set(nis.map(String)):null;
+  const matches=r=>!students||students.has(String(r.nis));
+  const rows=a.docs.filter(x=>{const r=x.data();return req?r.source==='Pengajuan'&&r.leaveRequestId===req.id:selected.has(r.date)&&matches(r);});
+  const changes=[];
+  for(const r of requests){
+   if(req){if(r.id===req.id)changes.push({r,remove:true});continue;}
+   if(!matches(r)||!['Menunggu','Disetujui'].includes(r.status))continue;
+   const cut=dates.filter(d=>leaveCovers(r,d));if(!cut.length)continue;
+   const excluded=[...new Set([...(r.excludedDates||[]),...cut])].sort();
+   const remaining=dateRange(r.startDate,r.endDate).some(d=>!excluded.includes(d));
+   changes.push({r,remove:!remaining,excluded});
+  }
+  if(!rows.length&&!changes.length&&!holiday){alert('Tidak ada data tersimpan untuk pilihan ini.');return false;}
+  if(!confirm(`${req?'Hapus pengajuan ini':'Hapus kehadiran '+dates.join(', ')}?\n${rows.length} dokumen kehadiran dan ${changes.length} pengajuan terdampak. Tanggal lain tetap dipertahankan. Penghapusan tidak dapat dibatalkan.`))return false;
+  if(!isAdmin()||currentUser.uid!==uid)throw Error('Sesi berubah');
+  if(rows.length+changes.length+(holiday?dates.length:0)+1>500)throw Error('Terlalu banyak data. Pilih rentang lebih pendek.');
+  const batch=db.batch();
+  rows.forEach(x=>batch.delete(x.ref));
+  changes.forEach(({r,remove,excluded})=>{const ref=db.collection('leaveRequests').doc(r.id);if(remove)batch.delete(ref);else batch.update(ref,{excludedDates:excluded,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});});
+  if(holiday)dates.forEach(d=>batch.set(db.collection('schoolDays').doc(d),holiday));
+  batch.set(db.collection('auditLog').doc(),{actor:uid,action:'Hapus kehadiran/pengajuan',date:dates.join(', ')||req.startDate,nis:students?[...students].join(', '):req?String(req.nis):'Semua',before:`${rows.length} kehadiran, ${changes.length} pengajuan`,after:'Dihapus/dikoreksi',at:firebase.firestore.FieldValue.serverTimestamp()});
+  await batch.commit();
+  try{if(holiday)await loadCalendar();await refreshAttendanceViews('attendanceSaveMessage','Penghapusan berhasil. Rekap diperbarui.');}catch(e){alert('Penghapusan berhasil, tetapi refresh gagal. Muat ulang aplikasi.');}
+  return true;
+ }catch(e){alert('Gagal menghapus: '+e.message);return false;}finally{attendanceDeleting=false;}
+}
+$('deleteDayBtn').onclick=()=>removeAttendance({dates:[$('attendanceDate').value||today()]});
+$('deleteSelectedBtn').onclick=()=>{const nis=[...$('attendanceList').querySelectorAll('[data-delete-select]:checked')].map(x=>x.value);if(!nis.length)return alert('Centang siswa terlebih dahulu.');return removeAttendance({dates:[$('attendanceDate').value||today()],nis});};
+$('attendanceList').addEventListener('click',e=>{if(e.target.matches('[data-delete-select]'))e.stopPropagation();},true);
+
 function renderAttendanceToday(){
   const d=$("attendanceDate").value||today(),list=activeRoster();
   $("attendanceSavedBanner").classList.toggle("hidden",attendanceForDate(d).length===0);
+  $("attendanceActual").textContent=`${attendanceForDate(d).length} data tersimpan · ${calendarStatus(d).kind==="active"?"Hari masuk":"Libur"}. Status default di bawah belum tentu tersimpan.`;
   $("attendanceList").innerHTML=list.map(s=>attendanceRowHtml(s,d,false)).join("")||'<div class="muted">Belum ada daftar siswa.</div>';updateAttendanceCounts();
 }
 $("saveAttendanceBtn").addEventListener("click",async()=>{
+  if(!isAdmin()||attendanceDeleting)return;
+  if(!calendarReady||calendarStatus($("attendanceDate").value||today()).kind!=="active")return alert("Tanggal libur atau kalender belum terverifikasi. Atur tanggal masuk terlebih dahulu.");
   const d=$("attendanceDate").value||today();
   const rows=[...$("attendanceList").querySelectorAll(".att-row")];
   const roster=activeRoster();
@@ -642,9 +686,11 @@ $("saveAttendanceBtn").addEventListener("click",async()=>{
 function renderLeaveRequestsAdmin(){
   const rows=[...leaveRequests].sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||"")));
   const pending=rows.filter(x=>x.status==="Menunggu").length;$("requestBadge").textContent=pending;$("requestBadge").classList.toggle("hidden",!pending);
-  $("leaveRequestList").innerHTML=rows.map(x=>`<div class="request-row"><div><b>${esc(x.name||x.nis)} · ${esc(x.type)}</b><small>${esc(x.startDate)}${x.endDate&&x.endDate!==x.startDate?" s.d. "+esc(x.endDate):""} · ${esc(x.note||"Tanpa keterangan")}</small>${x.attachmentUrl?`<a class="evidence-link" href="${esc(x.attachmentUrl)}" target="_blank" rel="noopener">📎 Lihat Bukti</a>`:""}</div><div class="request-actions">${x.status==="Menunggu"?`<button class="btn primary compact" data-approve="${x.id}">Setujui</button><button class="btn ghost compact" data-reject="${x.id}">Tolak</button>`:`<span class="chip">${esc(x.status)}</span>`}</div></div>`).join("")||'<div class="muted">Belum ada pengajuan.</div>';
+  $("leaveRequestList").innerHTML=rows.map(x=>`<div class="request-row"><div><b>${esc(x.name||x.nis)} · ${esc(x.type)}</b><small>${esc(x.startDate)}${x.endDate&&x.endDate!==x.startDate?" s.d. "+esc(x.endDate):""} · ${esc(x.note||"Tanpa keterangan")}</small>${x.attachmentUrl?`<a class="evidence-link" href="${esc(x.attachmentUrl)}" target="_blank" rel="noopener">📎 Lihat Bukti</a>`:""}</div><div class="request-actions">${x.status==="Menunggu"?`<button class="btn primary compact" data-approve="${x.id}">Setujui</button><button class="btn ghost compact" data-reject="${x.id}">Tolak</button>`:`<span class="chip">${esc(x.status)}</span>`}<button class="btn ghost compact" data-remove-request="${esc(x.id)}">Hapus</button>${x.excludedDates?.length?`<small>Dikecualikan: ${esc(x.excludedDates.join(", "))}</small>`:""}</div></div>`).join("")||'<div class="muted">Belum ada pengajuan.</div>';
 }
 $("leaveRequestList").addEventListener("click",async e=>{
+  const remove=e.target.closest("[data-remove-request]");if(remove)return removeAttendance({requestId:remove.dataset.removeRequest});
+  if(!isAdmin()||attendanceDeleting)return;
   const approve=e.target.closest("[data-approve]"),reject=e.target.closest("[data-reject]");if(!approve&&!reject)return;
   const id=(approve||reject).dataset.approve||(approve||reject).dataset.reject;const req=leaveRequests.find(x=>x.id===id);if(!req)return;
   try{
@@ -656,7 +702,10 @@ function dateRange(start,end){const arr=[],a=new Date(start+"T00:00:00Z"),b=new 
 async function approveLeave(req){
   const batch=db.batch();
 
-  for(const d of dateRange(req.startDate,req.endDate)){
+  if(!calendarReady)throw Error("Kalender belum terverifikasi");
+  const days=dateRange(req.startDate,req.endDate).filter(d=>leaveCovers(req,d)&&calendarStatus(d).kind==="active");
+  if(!days.length)throw Error("Tidak ada hari masuk dalam pengajuan");
+  for(const d of days){
     const canonicalId=attendanceId(req.nis,d);
 
     // Bersihkan dokumen duplikat lama pada siswa + tanggal yang sama.
@@ -1166,7 +1215,7 @@ function stamp(r){return r.updatedAt?.toMillis?.()||Date.parse(r.updatedAt||'')|
 function stopLive(){liveStops.forEach(f=>f());liveStops=[];schoolDays.clear();helperRows=[];calendarReady=false;calendarErrorText=""}
 async function loadCalendar(){const uid=currentUser?.uid;calendarReady=false;calendarErrorText="";renderHolidays();try{const q=await db.collection('schoolDays').get({source:'server'});if(currentUser?.uid!==uid)return false;schoolDays.clear();q.forEach(d=>schoolDays.set(d.id,d.data()));calendarReady=true;}catch(e){if(currentUser?.uid!==uid)return false;calendarReady=false;calendarErrorText=(e.code||'Firebase')+': '+e.message;console.error('Calendar read',e);}renderHolidays();return calendarReady;}
 function renderHolidays(){try{if(typeof renderSmartCalendar==='function')renderSmartCalendar();}catch(e){console.error('Calendar rendering',e);const el=$('smartCalendar');if(el){el.textContent='Kesalahan tampilan kalender: '+e.message;const b=document.createElement('button');b.textContent='Coba lagi';b.onclick=renderHolidays;el.appendChild(b);}}}
-function renderAdminNotes(){const d=today(),rows=leaveRequests.filter(x=>x.startDate<=d&&(x.endDate||x.startDate)>=d&&['Disetujui','Menunggu'].includes(x.status));$('adminNotesDate').textContent=dateID(d);$('adminNotesBody').innerHTML=rows.length?['Disetujui','Menunggu'].map(st=>{const rr=rows.filter(x=>x.status===st);return rr.length?`<h4>${st} (${rr.length})</h4>${rr.map(x=>`<div class="note-row"><b>${esc(x.name||x.nis)} — ${esc(x.type)}</b><small>${esc(x.note||'Tanpa keterangan')} · ${esc(dateID(x.startDate))}${x.endDate&&x.endDate!==x.startDate?' – '+esc(dateID(x.endDate)):''}</small></div>`).join('')}`:''}).join(''):'<p class="note-empty">Tidak ada pengajuan izin atau sakit hari ini.</p>';$('notesManage').classList.toggle('hidden',!rows.length);}
+function renderAdminNotes(){const d=today(),rows=leaveRequests.filter(x=>leaveCovers(x,d)&&['Disetujui','Menunggu'].includes(x.status));$('adminNotesDate').textContent=dateID(d);$('adminNotesBody').innerHTML=rows.length?['Disetujui','Menunggu'].map(st=>{const rr=rows.filter(x=>x.status===st);return rr.length?`<h4>${st} (${rr.length})</h4>${rr.map(x=>`<div class="note-row"><b>${esc(x.name||x.nis)} — ${esc(x.type)}</b><small>${esc(x.note||'Tanpa keterangan')} · ${esc(dateID(x.startDate))}${x.endDate&&x.endDate!==x.startDate?' – '+esc(dateID(x.endDate)):''}</small></div>`).join('')}`:''}).join(''):'<p class="note-empty">Tidak ada pengajuan izin atau sakit hari ini.</p>';$('notesManage').classList.toggle('hidden',!rows.length);}
 function renderHelperNotes(){const el=$('helperDailyNotes');el.classList.toggle('hidden',!profile?.attendanceHelper);if(!profile?.attendanceHelper)return;const rr=finalAttendanceRows(helperRows).filter(x=>x.date===today()&&x.source==='Pengajuan'&&['Izin','Sakit'].includes(x.status));$('helperNotesBody').innerHTML=rr.map(x=>`<div class="note-row"><b>${esc(x.name||x.nis)}</b><span>${esc(x.status)} · Terkunci</span></div>`).join('')||'<p class="note-empty">Belum ada status izin/sakit yang disetujui.</p>';$('helperNotesDate').textContent=dateID();const state=helperDayState();$('helperDashboardOpen').disabled=!state.allowed;$('helperDashboardOpen').textContent=state.allowed?'Isi Kehadiran Kelas':state.reason;}
 $('helperDashboardOpen').onclick=()=>{if(helperDayState().allowed)showPage('studentHelper')};
 $('notesManage').onclick=()=>{showPage('adminAttendance');openSub("requests")};
@@ -1216,7 +1265,7 @@ function scKind(k){return k==='active'||k==='leave'?k:'holiday';}
 let calMonth=today().slice(0,7),calSelected=new Set(),calMulti=false;
 function renderSmartCalendar(){const el=$('smartCalendar');if(!el||!isAdmin())return;const [y,m]=calMonth.split('-').map(Number),n=new Date(y,m,0).getDate(),offset=(new Date(y,m-1,1).getDay()+6)%7,dates=Array.from({length:n},(_,i)=>`${calMonth}-${String(i+1).padStart(2,'0')}`),roster=new Set(activeRoster().map(r=>String(r.nis))),total=roster.size,settings=schoolDays.get('_settings')||{};const selected=[...calSelected].sort();el.innerHTML=`${calendarReady?'':`<p role="status" class="sc-help">Kalender belum terverifikasi. ${esc(calendarErrorText||'Memuat pengaturan server…')} Status sementara; penyimpanan dikunci.</p><button data-action="retry" class="btn">Coba lagi</button>`}<div class="sc-nav"><button data-step="-1">‹</button><strong>${new Date(y,m-1,1).toLocaleDateString('id-ID',{month:'long',year:'numeric'})}</strong><button data-step="1">›</button></div><p>${dates.filter(d=>calendarStatus(d).kind==='active').length} hari masuk · ${dates.filter(d=>calendarStatus(d).kind!=='active').length} hari libur</p><label><input type="checkbox" id="scMulti" ${calMulti?'checked':''}> Pilih banyak tanggal</label><div class="sc-grid">${['Sen','Sel','Rab','Kam','Jum','Sab','Min'].map(d=>`<small>${d}</small>`).join('')}${'<span></span>'.repeat(offset)}${dates.map((d,i)=>{const st=calendarStatus(d),r=new Set(attendanceForDate(d).filter(x=>roster.has(String(x.nis))).map(x=>String(x.nis))).size;return `<button class="sc-day sc-${scKind(st.kind)} ${calSelected.has(d)?'sc-selected':''}" data-date="${d}" title="${esc(CAL_NAMES[st.kind]+(st.name?' · '+st.name:''))}">${i+1}${(r||st.kind==='active'&&d<=today())&&total?`<small class="sc-mark ${r===total?'complete':r?'partial':'missing'}">${r}/${total}</small>`:''}</button>`}).join('')}</div><div class="sc-legend">${Object.entries(SC_TYPES).map(([k,v])=>`<span class="sc-${k}">${v}</span>`).join('')}</div><p class="sc-help">Rekap: hijau lengkap · kuning sebagian · merah belum. Tahun selain 2026 belum memiliki daftar libur bawaan.</p><h4>${selected.length?esc(selected.length===1?selected[0]:`${selected.length} tanggal dipilih · ${selected[0]} s.d. ${selected[selected.length-1]}`):'Pilih tanggal pada kalender'}</h4><label>Status<select id="scKind">${Object.entries(SC_TYPES).map(([k,v])=>`<option value="${k}" ${selected.length===1&&scKind(calendarStatus(selected[0]).kind)===k?'selected':''}>${v}</option>`).join('')}</select></label><label>Keterangan<input id="scNote" value="${esc(selected.length===1?calendarStatus(selected[0]).name||(scKind(calendarStatus(selected[0]).kind)!==calendarStatus(selected[0]).kind?CAL_NAMES[calendarStatus(selected[0]).kind]:''):'')}"></label><div class="sc-actions"><button class="btn primary" data-action="save" ${selected.length&&calendarReady?'':'disabled'}>Simpan status</button><button class="btn" data-action="reset" ${selected.length&&calendarReady?'':'disabled'}>Reset bawaan</button>${selected.length===1?'<button class="btn" data-action="attendance">Buka rekap tanggal</button>':''}</div><details><summary>Atur rentang tanggal</summary><label>Mulai<input type="date" id="scStart" value="${selected[0]||calMonth+'-01'}"></label><label>Selesai<input type="date" id="scEnd" value="${selected[selected.length-1]||calMonth+'-01'}"></label><button class="btn" data-action="range">Pilih rentang</button></details><details><summary>Pengaturan hari sekolah</summary><div class="sc-week">${['Min','Sen','Sel','Rab','Kam','Jum','Sab'].map((d,i)=>`<label><input type="checkbox" data-week="${i}" ${(Array.isArray(settings.days)?settings.days:[1,2,3,4,5]).includes(i)?'checked':''}>${d}</label>`).join('')}</div><label><input type="checkbox" id="scCuti" ${settings.cuti!==false?'checked':''}> Cuti bersama otomatis</label><button class="btn" data-action="settings" ${calendarReady?'':'disabled'}>Simpan pola</button></details><details><summary>Daftar libur bulan ini</summary>${dates.filter(d=>calendarStatus(d).kind!=='active'&&calendarStatus(d).kind!=='weekend').map(d=>`<p>${d} · ${esc(calendarStatus(d).name||CAL_NAMES[calendarStatus(d).kind])}</p>`).join('')||'<p>Tidak ada libur khusus.</p>'}</details>`;}
 $('smartCalendar').addEventListener('change',e=>{if(e.target.id==='scMulti'){calMulti=e.target.checked;if(!calMulti&&calSelected.size>1){calSelected=new Set([[...calSelected].sort()[0]]);renderSmartCalendar();}}});
-$('smartCalendar').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||!isAdmin())return;if(b.dataset.step){const [y,m]=calMonth.split('-').map(Number),d=new Date(y,m-1+Number(b.dataset.step),1);calMonth=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;calSelected.clear();renderSmartCalendar();return;}if(b.dataset.date){const d=b.dataset.date;if(!calMulti)calSelected.clear();if(calMulti&&calSelected.has(d))calSelected.delete(d);else calSelected.add(d);renderSmartCalendar();return;}const action=b.dataset.action;if(!action)return;if(action==='retry'){await loadCalendar();return;}if(action==='range'){const a=$('scStart').value,z=$('scEnd').value;if(!a||!z||a>z)return alert('Rentang tidak valid');const list=[];for(let d=new Date(a+'T00:00:00Z');d.toISOString().slice(0,10)<=z;d.setUTCDate(d.getUTCDate()+1)){list.push(d.toISOString().slice(0,10));if(list.length>366)return alert('Maksimal 366 hari');}calSelected=new Set(list);calMulti=true;renderSmartCalendar();return;}if(action==='attendance'){const d=[...calSelected][0];openSub('today');$('attendanceDate').value=d;renderAttendanceToday();return;}if(!calendarReady)return alert('Kalender belum terverifikasi');const kind=$('scKind').value,note=$('scNote').value.trim(),dates=[...calSelected];if(action!=='settings'&&!dates.length)return;if(action!=='settings'&&dates.some(d=>attendanceForDate(d).length)&&!confirm('Tanggal memiliki data kehadiran. Data tetap disimpan. Lanjutkan?'))return;b.disabled=true;try{const batch=db.batch();if(action==='settings'){const days=[...document.querySelectorAll('[data-week]:checked')].map(x=>Number(x.dataset.week));if(!days.length)throw Error('Pilih minimal satu hari');batch.set(db.collection('schoolDays').doc('_settings'),{days,cuti:$('scCuti').checked});}else for(const d of dates){const ref=db.collection('schoolDays').doc(d);if(action==='reset')batch.delete(ref);else {if(!Object.prototype.hasOwnProperty.call(SC_TYPES,kind))throw Error('Status tidak valid');batch.set(ref,{kind,name:note||SC_TYPES[kind]});}}await batch.commit();if(!await loadCalendar())alert("Perubahan dikirim, tetapi pembacaan ulang gagal. Coba lagi.");}catch(err){alert(err.message)}finally{b.disabled=false;}});
+$('smartCalendar').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||!isAdmin())return;if(b.dataset.step){const [y,m]=calMonth.split('-').map(Number),d=new Date(y,m-1+Number(b.dataset.step),1);calMonth=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;calSelected.clear();renderSmartCalendar();return;}if(b.dataset.date){const d=b.dataset.date;if(!calMulti)calSelected.clear();if(calMulti&&calSelected.has(d))calSelected.delete(d);else calSelected.add(d);renderSmartCalendar();return;}const action=b.dataset.action;if(!action)return;if(action==='retry'){await loadCalendar();return;}if(action==='range'){const a=$('scStart').value,z=$('scEnd').value;if(!a||!z||a>z)return alert('Rentang tidak valid');const list=[];for(let d=new Date(a+'T00:00:00Z');d.toISOString().slice(0,10)<=z;d.setUTCDate(d.getUTCDate()+1)){list.push(d.toISOString().slice(0,10));if(list.length>366)return alert('Maksimal 366 hari');}calSelected=new Set(list);calMulti=true;renderSmartCalendar();return;}if(action==='attendance'){const d=[...calSelected][0];openSub('today');$('attendanceDate').value=d;renderAttendanceToday();return;}if(!calendarReady)return alert('Kalender belum terverifikasi');const kind=$('scKind').value,note=$('scNote').value.trim(),dates=[...calSelected];if(action!=='settings'&&!dates.length)return;if(action==='save'&&kind!=='active'&&confirm('Hapus juga kehadiran dan pengajuan pada tanggal pilihan? Pilih Batal untuk mempertahankan data.')){await removeAttendance({dates,holiday:{kind,name:note||SC_TYPES[kind]}});return;}if(action!=='settings'&&dates.some(d=>attendanceForDate(d).length)&&!confirm('Tanggal memiliki data kehadiran. Data tetap disimpan. Lanjutkan?'))return;b.disabled=true;try{const batch=db.batch();if(action==='settings'){const days=[...document.querySelectorAll('[data-week]:checked')].map(x=>Number(x.dataset.week));if(!days.length)throw Error('Pilih minimal satu hari');batch.set(db.collection('schoolDays').doc('_settings'),{days,cuti:$('scCuti').checked});}else for(const d of dates){const ref=db.collection('schoolDays').doc(d);if(action==='reset')batch.delete(ref);else {if(!Object.prototype.hasOwnProperty.call(SC_TYPES,kind))throw Error('Status tidak valid');batch.set(ref,{kind,name:note||SC_TYPES[kind]});}}await batch.commit();if(!await loadCalendar())alert("Perubahan dikirim, tetapi pembacaan ulang gagal. Coba lagi.");}catch(err){alert(err.message)}finally{b.disabled=false;}});
 
 init();
 })();
