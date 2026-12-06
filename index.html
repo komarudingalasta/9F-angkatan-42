@@ -8,7 +8,7 @@
 <link href="manifest.webmanifest" rel="manifest"/>
 <link href="icon.svg" rel="icon" type="image/svg+xml"/>
 <title>PakKom Student Analytics</title>
-<link href="style-v2381.css" rel="stylesheet"/>
+<link href="style-v2382.css" rel="stylesheet"/>
 </head>
 <body>
 <div class="startup-screen" id="bootScreen">
@@ -81,16 +81,13 @@
 <div class="chart-wrap"><canvas id="adminTrendChart"></canvas></div>
 </div>
 </section>
-<section class="page admin-page hidden" id="adminAcademicPage"><div class="clean-menu"><button class="clean-link" data-sub="roster" type="button"><span data-icon="users"></span><span><strong>Daftar siswa</strong><small>Profil dan laporan individual</small></span><span aria-hidden="true">›</span></button><button class="clean-link" data-sub="grades" type="button"><span data-icon="book"></span><span><strong>Data nilai</strong><small>Kelola nilai per semester</small></span><span aria-hidden="true">›</span></button><button class="clean-link" data-sub="upload" type="button"><span data-icon="menu"></span><span><strong>Import Excel</strong><small>Upload leger nilai</small></span><span aria-hidden="true">›</span></button><button class="clean-link" data-sub="subjects" type="button"><span data-icon="book"></span><span><strong>Mata pelajaran</strong><small>Daftar mata pelajaran</small></span><span aria-hidden="true">›</span></button><button class="card aw-entry" data-open-awards="" type="button"><span aria-hidden="true">★</span><span><strong>Student Awards</strong><small>Kelola penghargaan dan sertifikat kelas</small></span><span aria-hidden="true">›</span></button></div>
+<section class="page admin-page hidden" id="adminAcademicPage"><div class="clean-menu"><button class="clean-link" data-sub="roster" type="button"><span data-icon="users"></span><span><strong>Daftar siswa</strong><small>Profil dan laporan individual</small></span><span aria-hidden="true">›</span></button><button class="clean-link" data-sub="grades" type="button"><span data-icon="book"></span><span><strong>Data Akademik</strong><small>Kelola nilai per semester</small></span><span aria-hidden="true">›</span></button><button class="clean-link" data-sub="documents" type="button"><span data-icon="menu"></span><strong>Dokumen &amp; Penghargaan</strong><span>›</span></button></div>
 <div class="tabs hidden" id="academicTabs">
 <button class="active" data-tab="academicTablePanel">Data Nilai</button>
 <button data-tab="academicUploadPanel">Upload Excel</button>
 <button data-tab="academicSubjectsPanel">Mata Pelajaran</button>
 </div>
-
-
-
-<div class="clean-sub hidden" data-subpanel="roster"><button class="clean-back" data-subback="" type="button">‹ Kembali</button><h3 class="clean-title">Daftar siswa</h3><div class="card profile-quick"><h3>Daftar siswa</h3><input id="rosterSearch" placeholder="Cari siswa"/><div class="roster-list" id="rosterList"></div><div hidden=""><select id="v23StudentSelect"></select><button class="btn primary" id="v23OpenProfile">Buka profil</button></div></div></div><div class="clean-sub hidden" data-subpanel="grades"><button class="clean-back" data-subback="" type="button">‹ Kembali</button><h3 class="clean-title">Data nilai</h3><div class="tab-panel" id="academicTablePanel">
+<div class="clean-sub hidden" data-subpanel="roster"><button class="clean-back" data-subback="" type="button">‹ Kembali</button><h3 class="clean-title">Daftar siswa</h3><button class="clean-link" data-sub="addstudent" type="button"><span data-icon="menu"></span><strong>+ Tambah siswa</strong><span>›</span></button><div class="card profile-quick"><h3>Daftar siswa</h3><input id="rosterSearch" placeholder="Cari siswa"/><div class="roster-list" id="rosterList"></div><div hidden=""><select id="v23StudentSelect"></select><button class="btn primary" id="v23OpenProfile">Buka profil</button></div></div></div><div class="clean-sub hidden" data-subpanel="grades"><button class="clean-back" data-subback="" type="button">‹ Kembali</button><h3 class="clean-title">Data nilai</h3><button class="clean-link" data-sub="subjects" type="button"><span data-icon="book"></span><span><strong>Mata pelajaran</strong><small>Daftar mata pelajaran</small></span><span aria-hidden="true">›</span></button><button class="clean-link" data-sub="upload" type="button"><span data-icon="menu"></span><span><strong>Import Excel</strong><small>Upload leger nilai</small></span><span aria-hidden="true">›</span></button><div class="tab-panel" id="academicTablePanel">
 <div class="toolbar">
 <select id="academicClassFilter"><option value="">Semua kelas</option></select>
 <select id="academicSemesterFilter"><option value="">Semua semester</option></select>
@@ -111,18 +108,43 @@
 </div>
 </div></div><div class="clean-sub hidden" data-subpanel="subjects"><button class="clean-back" data-subback="" type="button">‹ Kembali</button><h3 class="clean-title">Mata pelajaran</h3><div class="tab-panel" id="academicSubjectsPanel">
 <div class="card"><span class="eyebrow">MAPEL</span><h3>Mata pelajaran terdeteksi</h3><div class="chip-list" id="subjectList"></div></div>
-</div></div></section>
-<section class="page admin-page hidden" id="adminAttendancePage"><div class="clean-menu"><button class="clean-link" data-sub="today" type="button"><span data-icon="calendar"></span><span><strong>Input kehadiran</strong><small>Isi atau koreksi absensi</small></span><span aria-hidden="true">›</span></button><button class="clean-link" data-sub="requests" type="button"><span data-icon="menu"></span><span><strong>Pengajuan izin &amp; sakit</strong><small>Periksa pengajuan siswa</small></span><span aria-hidden="true">›</span></button><button class="clean-link" data-sub="recap" type="button"><span data-icon="calendar"></span><span><strong>Rekap kehadiran</strong><small>Ringkasan dan periode</small></span><span aria-hidden="true">›</span></button><button class="clean-link" data-sub="attupload" type="button"><span data-icon="menu"></span><span><strong>Import kehadiran</strong><small>Upload data bulanan</small></span><span aria-hidden="true">›</span></button></div>
+</div></div><div class="clean-sub hidden" data-subpanel="addstudent"><button class="clean-back" data-subback="" type="button">‹ Kembali</button><h3 class="clean-title">Tambah siswa</h3><div class="card">
+<div class="section-head responsive">
+<div>
+<span class="eyebrow">DATA SISWA</span>
+<h3>Tambah Siswa Manual</h3>
+<p>Tambahkan satu siswa tanpa upload Excel. Akun login, profil siswa, dan roster kehadiran dibuat otomatis.</p>
+</div>
+</div>
+<form class="manual-student-form" id="manualStudentForm">
+<label>NIS
+            <input autocomplete="off" id="manualStudentNis" inputmode="numeric" placeholder="Contoh: 24257251" required=""/>
+</label>
+<label>Nama Siswa
+            <input autocomplete="off" id="manualStudentName" placeholder="Nama lengkap" required=""/>
+</label>
+<label>Kelas
+            <input autocomplete="off" id="manualStudentClass" placeholder="Contoh: 9F" required="" value="9F"/>
+</label>
+<label>Password Awal
+            <div class="password-row">
+<input autocomplete="new-password" id="manualStudentPassword" minlength="6" required="" type="text" value="123456"/>
+<button class="btn ghost compact" id="generateStudentPasswordBtn" type="button">Acak</button>
+</div>
+</label>
+<div class="manual-student-actions">
+<button class="btn primary" id="saveManualStudentBtn" type="submit">Tambah Siswa</button>
+</div>
+</form>
+<div class="message" id="manualStudentMessage"></div>
+</div></div><div class="clean-sub hidden" data-subpanel="documents"><button class="clean-back" data-subback="" type="button">‹ Kembali</button><h3>Dokumen &amp; Penghargaan</h3><button class="clean-link" id="publicationControl">Publikasi Dokumen</button><button class="card aw-entry" data-open-awards="" type="button"><span aria-hidden="true">★</span><span><strong>Student Awards</strong><small>Kelola penghargaan dan sertifikat kelas</small></span><span aria-hidden="true">›</span></button></div></section>
+<section class="page admin-page hidden" id="adminAttendancePage"><div class="clean-menu"><button class="clean-link" data-sub="today" type="button"><span data-icon="calendar"></span><span><strong>Input kehadiran</strong><small>Isi atau koreksi absensi</small></span><span aria-hidden="true">›</span></button><button class="clean-link" data-sub="requests" type="button"><span data-icon="menu"></span><span><strong>Pengajuan izin &amp; sakit</strong><small>Periksa pengajuan siswa</small></span><span aria-hidden="true">›</span></button><button class="clean-link" data-sub="recap" type="button"><span data-icon="calendar"></span><span><strong>Rekap kehadiran</strong><small>Ringkasan dan periode</small></span><span aria-hidden="true">›</span></button><button class="clean-link" data-sub="attupload" type="button"><span data-icon="menu"></span><span><strong>Import kehadiran</strong><small>Upload data bulanan</small></span><span aria-hidden="true">›</span></button><button class="clean-link" data-sub="holiday" type="button"><span data-icon="calendar"></span><span><strong>Kalender sekolah</strong><small>Atur hari libur</small></span><span aria-hidden="true">›</span></button><button class="clean-link" data-sub="helpers" type="button"><span data-icon="menu"></span><span><strong>Petugas kehadiran</strong><small>Atur pembantu absensi</small></span><span aria-hidden="true">›</span></button></div>
 <div class="tabs hidden" id="attendanceTabs">
 <button class="active" data-tab="attendanceTodayPanel">Hari Ini</button>
 <button data-tab="attendanceRequestsPanel">Pengajuan <span class="badge hidden" id="requestBadge">0</span></button>
 <button data-tab="attendanceRecapPanel">Rekap</button>
 <button data-tab="attendanceUploadPanel">Upload</button>
 </div>
-
-
-
-
 <div class="clean-sub hidden" data-subpanel="today"><button class="clean-back" data-subback="" type="button">‹ Kembali</button><h3 class="clean-title">Input kehadiran</h3><div class="tab-panel" id="attendanceTodayPanel">
 <div class="card">
 <div class="section-head responsive"><div><span class="eyebrow">KEHADIRAN</span><h3>Isi Kehadiran</h3><p>Semua siswa default Hadir. Klik hanya yang tidak hadir.</p></div><input id="attendanceDate" type="date"/></div>
@@ -161,48 +183,17 @@
 <button class="btn primary" disabled="" id="saveAttendanceImportBtn" type="button">Simpan Kehadiran</button>
 <div class="message" id="attendanceImportMessage"></div>
 </div>
-</div></div></section>
-<section class="page admin-page hidden" id="adminSettingsPage"><div class="clean-menu"><button class="clean-link" id="publicationControl">Publikasi Dokumen</button><button class="clean-link" data-sub="maintenance" type="button"><span data-icon="menu"></span><span><strong>Pemeliharaan data</strong><small>Integritas dan sinkronisasi</small></span><span aria-hidden="true">›</span></button><button class="clean-link" data-sub="account" type="button"><span data-icon="menu"></span><span><strong>Akun</strong><small>Pengaturan akun dan keluar</small></span><span aria-hidden="true">›</span></button><button class="clean-link" data-sub="holiday" type="button"><span data-icon="calendar"></span><span><strong>Kalender sekolah</strong><small>Atur hari libur</small></span><span aria-hidden="true">›</span></button><button class="clean-link" data-sub="addstudent" type="button"><span data-icon="menu"></span><span><strong>Tambah siswa</strong><small>Buat akun siswa</small></span><span aria-hidden="true">›</span></button><button class="clean-link" data-sub="helpers" type="button"><span data-icon="menu"></span><span><strong>Petugas kehadiran</strong><small>Atur pembantu absensi</small></span><span aria-hidden="true">›</span></button></div>
-
-
-<div class="clean-sub hidden" data-subpanel="maintenance"><button class="clean-back" data-subback="" type="button">‹ Kembali</button><h3 class="clean-title">Pemeliharaan data</h3><div class="card v23-panel"><h3>Pemeliharaan data</h3><div class="hidden" id="v23AdminNotice"></div><div class="v23-actions"><button class="btn ghost" id="v23Integrity">Periksa integritas</button><button class="btn ghost" id="v23Refresh">Sinkronkan</button><button class="btn ghost" id="v23Audit">Riwayat koreksi</button></div><div id="v23IntegrityResult"></div></div></div><div class="clean-sub hidden" data-subpanel="account"><button class="clean-back" data-subback="" type="button">‹ Kembali</button><h3 class="clean-title">Akun</h3><div class="card"><h3>Akun</h3><button class="btn ghost danger" id="desktopLogoutBtn" type="button"><span data-icon="logout"></span> Keluar</button></div></div><div class="clean-sub hidden" data-subpanel="holiday"><button class="clean-back" data-subback="" type="button">‹ Kembali</button><h3 class="clean-title">Kalender sekolah</h3><div class="card"><h3>Kalender sekolah</h3><input id="v23HolidayDate" type="date"/><input id="v23HolidayName" placeholder="Nama libur"/><button class="btn primary" id="v23HolidaySave">Tambah libur</button><div id="v23Holidays"></div></div></div><div class="clean-sub hidden" data-subpanel="addstudent"><button class="clean-back" data-subback="" type="button">‹ Kembali</button><h3 class="clean-title">Tambah siswa</h3><div class="card">
-<div class="section-head responsive">
-<div>
-<span class="eyebrow">DATA SISWA</span>
-<h3>Tambah Siswa Manual</h3>
-<p>Tambahkan satu siswa tanpa upload Excel. Akun login, profil siswa, dan roster kehadiran dibuat otomatis.</p>
-</div>
-</div>
-<form class="manual-student-form" id="manualStudentForm">
-<label>NIS
-            <input autocomplete="off" id="manualStudentNis" inputmode="numeric" placeholder="Contoh: 24257251" required=""/>
-</label>
-<label>Nama Siswa
-            <input autocomplete="off" id="manualStudentName" placeholder="Nama lengkap" required=""/>
-</label>
-<label>Kelas
-            <input autocomplete="off" id="manualStudentClass" placeholder="Contoh: 9F" required="" value="9F"/>
-</label>
-<label>Password Awal
-            <div class="password-row">
-<input autocomplete="new-password" id="manualStudentPassword" minlength="6" required="" type="text" value="123456"/>
-<button class="btn ghost compact" id="generateStudentPasswordBtn" type="button">Acak</button>
-</div>
-</label>
-<div class="manual-student-actions">
-<button class="btn primary" id="saveManualStudentBtn" type="submit">Tambah Siswa</button>
-</div>
-</form>
-<div class="message" id="manualStudentMessage"></div>
-</div></div><div class="clean-sub hidden" data-subpanel="helpers"><button class="clean-back" data-subback="" type="button">‹ Kembali</button><h3 class="clean-title">Petugas kehadiran</h3><div class="card">
+</div></div><div class="clean-sub hidden" data-subpanel="holiday"><button class="clean-back" data-subback="" type="button">‹ Kembali</button><h3 class="clean-title">Kalender sekolah</h3><div class="card"><h3>Kalender sekolah</h3><input id="v23HolidayDate" type="date"/><input id="v23HolidayName" placeholder="Nama libur"/><button class="btn primary" id="v23HolidaySave">Tambah libur</button><div id="v23Holidays"></div></div></div><div class="clean-sub hidden" data-subpanel="helpers"><button class="clean-back" data-subback="" type="button">‹ Kembali</button><h3 class="clean-title">Petugas kehadiran</h3><div class="card">
 <span class="eyebrow">PETUGAS KEHADIRAN</span><h3>Pilih siswa pembantu absensi</h3>
 <p class="muted">Admin cukup aktifkan siswa. Tidak perlu mengubah Firebase manual.</p>
 <div class="sync-row"><div><b>Daftar siswa kehadiran</b><small id="rosterStatus">Memeriksa…</small></div><button class="btn primary" id="syncRosterBtn" type="button">Sinkronkan Daftar Siswa</button></div>
 <div class="helper-list" id="helperList"></div>
 <div class="message" id="helperMessage"></div>
 </div></div></section>
+<section class="page admin-page hidden" id="adminSettingsPage"><div class="clean-menu"><button class="clean-link" data-sub="maintenance" type="button"><span data-icon="menu"></span><span><strong>Pemeliharaan data</strong><small>Integritas dan sinkronisasi</small></span><span aria-hidden="true">›</span></button><button class="btn ghost danger" id="desktopLogoutBtn" type="button"><span data-icon="logout"></span> Keluar</button></div>
+<div class="clean-sub hidden" data-subpanel="maintenance"><button class="clean-back" data-subback="" type="button">‹ Kembali</button><h3 class="clean-title">Pemeliharaan data</h3><div class="card v23-panel"><h3>Pemeliharaan data</h3><div class="hidden" id="v23AdminNotice"></div><div class="v23-actions"><button class="btn ghost" id="v23Integrity">Periksa integritas</button><button class="btn ghost" id="v23Refresh">Sinkronkan</button><button class="btn ghost" id="v23Audit">Riwayat koreksi</button></div><div id="v23IntegrityResult"></div></div></div></section>
 <!-- STUDENT -->
-<section class="page student-page hidden" id="studentDocumentsPage"><div class="card"><h3>Laporan perkembangan</h3><div id="studentDocsBody"></div></div><div class="card"><button class="btn ghost" data-open-awards="">Penghargaan saya</button></div></section><section class="page student-page hidden" id="studentSettingsPage"><div class="card"><h3>Akun saya</h3><label>Foto profil <input accept="image/*" id="myPhoto" type="file"/></label><button class="btn ghost" id="removePhoto">Hapus foto</button><p id="photoStatus" role="status"></p><button class="btn ghost" data-open-awards="" type="button">Penghargaan saya</button><button class="btn ghost danger" id="mobileLogoutBtn" type="button"><span data-icon="logout"></span> Keluar</button></div></section>
+<section class="page student-page hidden" id="studentDocumentsPage"><div class="card"><h3>Laporan perkembangan</h3><div id="studentDocsBody"></div></div><div class="card"><button class="btn ghost" data-open-awards="">Penghargaan saya</button></div></section><section class="page student-page hidden" id="studentSettingsPage"><div class="card"><h3>Akun saya</h3><label>Foto profil <input accept="image/*" id="myPhoto" type="file"/></label><button class="btn ghost" id="removePhoto">Hapus foto</button><p id="photoStatus" role="status"></p><button class="btn ghost danger" id="mobileLogoutBtn" type="button"><span data-icon="logout"></span> Keluar</button></div></section>
 <section class="page student-page hidden" id="studentAcademicPage"><div class="clean-home-summary"><section class="daily-notes hidden" id="helperDailyNotes"><h3><span data-icon="notebook"></span> Catatan Kehadiran Hari Ini</h3><small id="helperNotesDate"></small><div id="helperNotesBody">Memuat catatan…</div><button class="btn primary wide" id="helperDashboardOpen">Isi Kehadiran Kelas</button></section><div class="card v23-panel"><h3>Ringkasan saya</h3><div id="v23StudentNotice"></div><button class="btn ghost" id="v23MyReport">Cetak laporan saya</button></div><div class="student-hero">
 <span class="eyebrow">AKADEMIK SAYA</span><h2 id="studentGreeting">Selamat datang</h2><p id="studentMeta"></p>
 <div class="student-metrics">
@@ -211,9 +202,6 @@
 <div><small>Posisi akademik</small><strong id="studentPosition">—</strong></div>
 </div>
 </div></div>
-
-
-
 <div class="clean-sub hidden" data-subpanel="trend"><button class="clean-back" data-subback="" type="button">‹ Kembali</button><h3 class="clean-title">Perjalanan akademik</h3><div class="card">
 <div class="section-head responsive"><div><span class="eyebrow">PERKEMBANGAN</span><h3>Perjalanan Akademik</h3></div><select id="studentMetricSelect"><option value="average">Rata-rata</option></select></div>
 <div class="chart-wrap"><canvas id="studentTrendChart"></canvas></div>
@@ -234,11 +222,6 @@
 <div class="attendance-percent-card"><small>Persentase Kehadiran</small><strong id="stuAttendancePercent">0%</strong><span id="stuAttendancePercentMeta">0 dari 0 hari</span></div>
 </div>
 </div></div>
-
-
-
-
-
 <div class="clean-sub hidden" data-subpanel="calendar"><button class="clean-back" data-subback="" type="button">‹ Kembali</button><h3 class="clean-title">Kalender kehadiran</h3><div class="card">
 <div class="section-head responsive"><div><span class="eyebrow">KALENDER</span><h3>Kehadiran Bulanan</h3></div><input id="studentAttendanceMonth" type="month"/></div>
 <div class="calendar-legend"><span class="cal-h">Hadir</span><span class="cal-s">Sakit</span><span class="cal-i">Izin</span><span class="cal-a">Alpa</span></div>
@@ -284,16 +267,16 @@
 <div class="message" id="leaveMessage"></div>
 </div>
 </div>
-<section aria-label="Student Awards" class="aw-page hidden" id="awardsDialog"><div class="aw-top"><strong>PakKom · Student Awards</strong><button class="btn ghost" id="awardsClose" type="button">Tutup</button></div><div id="awardsDetail"></div></section>
+<section aria-label="Student Awards" class="aw-page hidden" id="awardsDialog"><div class="aw-top"><strong>Student Awards</strong><button class="btn ghost" id="awardsClose" type="button">Kembali</button></div><div id="awardsDetail"></div></section>
 <dialog id="v23Dialog"><button class="btn ghost" id="v23Close">Tutup</button><div id="v23Detail"></div></dialog>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-<script src="firebase-config.js?v=23.8.1"></script>
+<script src="firebase-config.js?v=23.8.2"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="pdf-engine-v2381.js"></script>
-<script src="progress-report-v2381.js"></script>
-<script src="awards-v2381.js"></script>
-<script src="app-v2381.js"></script>
+<script src="pdf-engine-v2382.js"></script>
+<script src="progress-report-v2382.js"></script>
+<script src="awards-v2382.js"></script>
+<script src="app-v2382.js"></script>
 </body>
 </html>

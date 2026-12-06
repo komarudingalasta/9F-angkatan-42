@@ -220,3 +220,6 @@ Admin: profil siswa > cetak > Publikasikan laporan. Lainnya > Publikasi Dokumen 
 
 ## V23.8.1
 18 isolated submenu panels; local navigation; rules unchanged. Static checks only; live Firebase and browser regression pending.
+
+## V23.8.2 partial release candidate
+Navigation regrouping, award attendance scope, responsive dates and vector certificate. Existing rules unchanged. Full runtime regression not verified.
