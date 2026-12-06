@@ -281,3 +281,6 @@ Tabs awards, responsive cards, transaction-based draft deletion, Bento vector PD
 
 ## V23.9.0 Smart Sync
 Admin attendance listener limited to today; historical data retained in session. Use Pemeliharaan data > Sinkronkan for changes to past dates from other devices. Attendance corrections reload affected dates where known; grade and account changes reload relevant collections. Award tabs reuse current list; delete transaction retained. Calendar admin uses explicit refresh. No persistent storage of student data added. Rules unchanged.
+
+## V23.9.1 — Bento Typography
+Eight category palettes, larger adaptive typography, centered metric, single signature line, no duplicate semester. Helvetica remains the embedded PDF standard-font fallback; custom fonts not bundled. No database changes.
