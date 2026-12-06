@@ -275,3 +275,6 @@ Calendar logic integrated into app.js before init(). Remove obsolete calendar.js
 
 ## V23.8.8
 Admin: hapus per siswa (centang satu), beberapa siswa, satu tanggal, atau pengajuan. Kalender dapat menyimpan libur dan menghapus data dalam satu batch. Pengajuan lintas tanggal memakai excludedDates. Maksimal 500 operasi per batch. Rules tidak berubah.
+
+## V23.8.9 Bento Achievement
+Tabs awards, responsive cards, transaction-based draft deletion, Bento vector PDF. Uses built-in Helvetica pending custom font integration. Rules unchanged.
