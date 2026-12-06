@@ -204,3 +204,6 @@ Update dari V23.1: navigasi admin Beranda/Siswa/Kehadiran/Lainnya, siswa tiga me
 
 ## V23.5
 Laporan A4 per siswa, grafik semester, rentang tanggal kehadiran, identitas dan rekomendasi diisi saat preview. Cetak melalui browser. Rules tidak berubah.
+
+## V23.6 Student Awards (tahap 1)
+Publish firestore.rules sebelum memakai menu Student Awards. Admin membuka menu Siswa, siswa membuka Lainnya. Kandidat dipilih manual sebelum batch penerbitan. Kehadiran dibandingkan terhadap tanggal tercatat kelas, bukan kalender resmi; verifikasi hari yang belum diinput. Kategori karakter dan teladan semester menggunakan kategori manual. Cetak satu sertifikat melalui browser. Tidak ada listener baru. Foto dan redesign laporan belum termasuk tahap ini.

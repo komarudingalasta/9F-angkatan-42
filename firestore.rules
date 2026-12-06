@@ -129,6 +129,10 @@ service cloud.firestore {
     match /schoolDays/{date} { allow read: if hasProfile(); allow write: if isAdmin(); }
     match /coaching/{id} { allow read, create, update, delete: if isAdmin(); }
     match /auditLog/{id} { allow read: if isAdmin(); allow create: if isAdmin() && request.resource.data.actor == request.auth.uid; allow update, delete: if false; }
+    match /awards/{id} {
+      allow read: if isAdmin() || (isStudent() && resource.data.nis == myNis());
+      allow create, update, delete: if isAdmin();
+    }
     match /{document=**} {
       allow read, write: if false;
     }
