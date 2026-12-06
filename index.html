@@ -86,7 +86,7 @@
       </div>
     </section>
 
-    <section id="adminAcademicPage" class="page admin-page hidden"><div class="card profile-quick"><h3>Profil siswa</h3><button class="btn ghost" onclick="openAwards()">Student Awards</button><select id="v23StudentSelect"></select><button id="v23OpenProfile" class="btn primary">Buka profil</button></div>
+    <section id="adminAcademicPage" class="page admin-page hidden"><div class="card profile-quick"><h3>Profil siswa</h3><button class="btn ghost" data-open-awards type="button">Student Awards</button><select id="v23StudentSelect"></select><button id="v23OpenProfile" class="btn primary">Buka profil</button></div>
       <div class="tabs" id="academicTabs">
         <button data-tab="academicTablePanel" class="active">Data Nilai</button>
         <button data-tab="academicUploadPanel">Upload Excel</button>
@@ -215,7 +215,7 @@
     </section>
 
     <!-- STUDENT -->
-    <section id="studentSettingsPage" class="page student-page hidden"><div class="card"><h3>Akun saya</h3><button class="btn ghost" onclick="openAwards()">Penghargaan saya</button><button id="mobileLogoutBtn" class="btn ghost danger" type="button"><span data-icon="logout"></span> Keluar</button></div></section>
+    <section id="studentSettingsPage" class="page student-page hidden"><div class="card"><h3>Akun saya</h3><button class="btn ghost" data-open-awards type="button">Penghargaan saya</button><button id="mobileLogoutBtn" class="btn ghost danger" type="button"><span data-icon="logout"></span> Keluar</button></div></section>
     <section id="studentAcademicPage" class="page student-page hidden"><section id="helperDailyNotes" class="daily-notes hidden"><h3><span data-icon="notebook"></span> Catatan Kehadiran Hari Ini</h3><small id="helperNotesDate"></small><div id="helperNotesBody">Memuat catatan…</div><button id="helperDashboardOpen" class="btn primary wide">Isi Kehadiran Kelas</button></section><div class="card v23-panel"><h3>Ringkasan saya</h3><div id="v23StudentNotice"></div><button id="v23MyReport" class="btn ghost">Cetak laporan saya</button></div>
       <div class="student-hero">
         <span class="eyebrow">AKADEMIK SAYA</span><h2 id="studentGreeting">Selamat datang</h2><p id="studentMeta"></p>
@@ -315,6 +315,6 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="progress-report.js?v=23.5"></script>
 <script src="app.js?v=23.5"></script>
-<script src="awards.js?v=23.6"></script>
+<script src="awards.js?v=23.6.1"></script>
 </body>
 </html>
