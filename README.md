@@ -1,4 +1,4 @@
-# PakKom Student Analytics V23.8.7 — Clean & Simple
+# PakKom Student Analytics V23.8.7.1 — Calendar Integration Fix
 
 Gunakan file di root repository. Cadangkan commit lama, unggah semua file ZIP, lalu hapus hanya file lama dalam daftar berikut. Jangan hapus .git, .github, .firebaserc atau konfigurasi tambahan yang tidak ada dalam ZIP asal. Rules tidak berubah. Kalender mempertahankan format lama national/weekend pada pembacaan, tetapi pilihan baru hanya active/holiday/leave. Libur bawaan masih 2026 dan belum diverifikasi ulang.
 
@@ -269,3 +269,6 @@ Navigation regrouping, award attendance scope, responsive dates and vector certi
 
 ## V23.8.4
 Identitas dokumen pada profil admin (users/{uid}.documentIdentity). Logo dan tanda tangan gambar langsung/manual. Preview laporan memakai PDF blob. Rules tidak berubah. Uji browser/Firebase masih diperlukan.
+
+## V23.8.7.1
+Calendar logic integrated into app.js before init(). Remove obsolete calendar.js after deployment. Firestore rules unchanged.
