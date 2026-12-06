@@ -223,3 +223,7 @@ Admin: profil siswa > cetak > Publikasikan laporan. Lainnya > Publikasi Dokumen 
 
 ## V23.8.2 partial release candidate
 Navigation regrouping, award attendance scope, responsive dates and vector certificate. Existing rules unchanged. Full runtime regression not verified.
+
+
+## V23.8.4
+Identitas dokumen pada profil admin (users/{uid}.documentIdentity). Logo dan tanda tangan gambar langsung/manual. Preview laporan memakai PDF blob. Rules tidak berubah. Uji browser/Firebase masih diperlukan.

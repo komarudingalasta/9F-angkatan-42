@@ -190,7 +190,7 @@
 <div class="helper-list" id="helperList"></div>
 <div class="message" id="helperMessage"></div>
 </div></div></section>
-<section class="page admin-page hidden" id="adminSettingsPage"><div class="clean-menu"><button class="clean-link" data-sub="maintenance" type="button"><span data-icon="menu"></span><span><strong>Pemeliharaan data</strong><small>Integritas dan sinkronisasi</small></span><span aria-hidden="true">›</span></button><button class="btn ghost danger" id="desktopLogoutBtn" type="button"><span data-icon="logout"></span> Keluar</button></div>
+<section class="page admin-page hidden" id="adminSettingsPage"><div class="clean-menu"><button class="clean-link" id="documentIdentityBtn" type="button">Identitas Dokumen</button><button class="clean-link" data-sub="maintenance" type="button"><span data-icon="menu"></span><span><strong>Pemeliharaan data</strong><small>Integritas dan sinkronisasi</small></span><span aria-hidden="true">›</span></button><button class="btn ghost danger" id="desktopLogoutBtn" type="button"><span data-icon="logout"></span> Keluar</button></div>
 <div class="clean-sub hidden" data-subpanel="maintenance"><button class="clean-back" data-subback="" type="button">‹ Kembali</button><h3 class="clean-title">Pemeliharaan data</h3><div class="card v23-panel"><h3>Pemeliharaan data</h3><div class="hidden" id="v23AdminNotice"></div><div class="v23-actions"><button class="btn ghost" id="v23Integrity">Periksa integritas</button><button class="btn ghost" id="v23Refresh">Sinkronkan</button><button class="btn ghost" id="v23Audit">Riwayat koreksi</button></div><div id="v23IntegrityResult"></div></div></div></section>
 <!-- STUDENT -->
 <section class="page student-page hidden" id="studentDocumentsPage"><div class="card"><h3>Laporan perkembangan</h3><div id="studentDocsBody"></div></div><div class="card"><button class="btn ghost" data-open-awards="">Penghargaan saya</button></div></section><section class="page student-page hidden" id="studentSettingsPage"><div class="card"><h3>Akun saya</h3><label>Foto profil <input accept="image/*" id="myPhoto" type="file"/></label><button class="btn ghost" id="removePhoto">Hapus foto</button><p id="photoStatus" role="status"></p><button class="btn ghost danger" id="mobileLogoutBtn" type="button"><span data-icon="logout"></span> Keluar</button></div></section>
@@ -270,13 +270,14 @@
 <section aria-label="Student Awards" class="aw-page hidden" id="awardsDialog"><div class="aw-top"><strong>Student Awards</strong><button class="btn ghost" id="awardsClose" type="button">Kembali</button></div><div id="awardsDetail"></div></section>
 <dialog id="v23Dialog"><button class="btn ghost" id="v23Close">Tutup</button><div id="v23Detail"></div></dialog>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-<script src="firebase-config.js?v=23.8.3"></script>
+<script src="firebase-config.js?v=23.8.4"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="pdf-engine-v2383.js"></script>
-<script src="progress-report-v2383.js"></script>
-<script src="awards-v2383.js"></script>
-<script src="app-v2383.js"></script>
+<script src="identity-v2384.js"></script>
+<script src="pdf-engine-v2384.js"></script>
+<script src="progress-report-v2384.js"></script>
+<script src="awards-v2384.js"></script>
+<script src="app-v2384.js"></script>
 </body>
 </html>
