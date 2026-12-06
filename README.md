@@ -213,3 +213,6 @@ Awards: dependency injection from private app scope, separate responsive workspa
 
 ## V23.7 (candidate)
 Upload all changed files together, publish firestore.rules for studentPhotos. Versioned JS filenames are intentional. PDF uses lazy jsPDF CDN; internet needed on first use. Existing HTML preview is not pixel-identical to direct PDF. Awards uses explicit context and full-screen section. Photo is compressed JPEG in a separate UID document, readable by owner and admin only. Existing attendance rules are retained. No migration or deletion. Live Firebase and mobile regression remain to be verified.
+
+## V23.8 candidate
+Admin: profil siswa > cetak > Publikasikan laporan. Lainnya > Publikasi Dokumen untuk menarik atau membuka ulang snapshot terbaru per siswa. Siswa: Dokumen. Awards baru disimpan sebagai draf; publish/tarik dari riwayat. Awards lama tanpa status tertutup untuk siswa sampai admin publish. Rules wajib diperbarui. Belum ada publikasi global/massal, jadwal, histori revisi, bobot penghargaan, notifikasi atau PDF massal. Belum diuji Firebase langsung maupun visual PDF.

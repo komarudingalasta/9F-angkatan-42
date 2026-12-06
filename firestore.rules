@@ -138,8 +138,12 @@ service cloud.firestore {
         && request.resource.data.photo.matches('data:image/jpeg;base64,[A-Za-z0-9+/=]+');
       allow delete: if isStudent() && request.auth.uid == uid;
     }
+    match /publishedReports/{id} {
+      allow read: if isAdmin() || (isStudent() && resource.data.nis == myNis() && resource.data.status == "published");
+      allow write: if isAdmin();
+    }
     match /awards/{id} {
-      allow read: if isAdmin() || (isStudent() && resource.data.nis == myNis());
+      allow read: if isAdmin() || (isStudent() && resource.data.nis == myNis() && resource.data.status == "published");
       allow create, update, delete: if isAdmin();
     }
     match /{document=**} {

@@ -7,7 +7,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <title>PakKom Student Analytics</title>
-  <link rel="stylesheet" href="style.css?v=23.7">
+  <link rel="stylesheet" href="style.css?v=23.8">
 </head>
 <body>
 <div id="bootScreen" class="startup-screen">
@@ -173,7 +173,7 @@
       </div>
     </section>
 
-    <section id="adminSettingsPage" class="page admin-page hidden"><div class="card v23-panel"><h3>Pemeliharaan data</h3><div id="v23AdminNotice" class="hidden"></div><div class="v23-actions"><button id="v23Integrity" class="btn ghost">Periksa integritas</button><button id="v23Refresh" class="btn ghost">Sinkronkan</button><button id="v23Audit" class="btn ghost">Riwayat koreksi</button></div><div id="v23IntegrityResult"></div></div><div class="card"><h3>Akun</h3><button id="desktopLogoutBtn" class="btn ghost danger" type="button"><span data-icon="logout"></span> Keluar</button></div><div class="card"><h3>Kalender sekolah</h3><input id="v23HolidayDate" type="date"><input id="v23HolidayName" placeholder="Nama libur"><button id="v23HolidaySave" class="btn primary">Tambah libur</button><div id="v23Holidays"></div></div>
+    <section id="adminSettingsPage" class="page admin-page hidden"><button id="publicationControl" class="btn ghost">Publikasi Dokumen</button><div class="card v23-panel"><h3>Pemeliharaan data</h3><div id="v23AdminNotice" class="hidden"></div><div class="v23-actions"><button id="v23Integrity" class="btn ghost">Periksa integritas</button><button id="v23Refresh" class="btn ghost">Sinkronkan</button><button id="v23Audit" class="btn ghost">Riwayat koreksi</button></div><div id="v23IntegrityResult"></div></div><div class="card"><h3>Akun</h3><button id="desktopLogoutBtn" class="btn ghost danger" type="button"><span data-icon="logout"></span> Keluar</button></div><div class="card"><h3>Kalender sekolah</h3><input id="v23HolidayDate" type="date"><input id="v23HolidayName" placeholder="Nama libur"><button id="v23HolidaySave" class="btn primary">Tambah libur</button><div id="v23Holidays"></div></div>
       <div class="card">
         <div class="section-head responsive">
           <div>
@@ -215,7 +215,7 @@
     </section>
 
     <!-- STUDENT -->
-    <section id="studentSettingsPage" class="page student-page hidden"><div class="card"><h3>Akun saya</h3><label>Foto profil <input id="myPhoto" type="file" accept="image/*"></label><button id="removePhoto" class="btn ghost">Hapus foto</button><p id="photoStatus" role="status"></p><button class="btn ghost" data-open-awards type="button">Penghargaan saya</button><button id="mobileLogoutBtn" class="btn ghost danger" type="button"><span data-icon="logout"></span> Keluar</button></div></section>
+    <section id="studentDocumentsPage" class="page student-page hidden"><div class="card"><h3>Laporan perkembangan</h3><div id="studentDocsBody"></div></div><div class="card"><button class="btn ghost" data-open-awards>Penghargaan saya</button></div></section><section id="studentSettingsPage" class="page student-page hidden"><div class="card"><h3>Akun saya</h3><label>Foto profil <input id="myPhoto" type="file" accept="image/*"></label><button id="removePhoto" class="btn ghost">Hapus foto</button><p id="photoStatus" role="status"></p><button class="btn ghost" data-open-awards type="button">Penghargaan saya</button><button id="mobileLogoutBtn" class="btn ghost danger" type="button"><span data-icon="logout"></span> Keluar</button></div></section>
     <section id="studentAcademicPage" class="page student-page hidden"><section id="helperDailyNotes" class="daily-notes hidden"><h3><span data-icon="notebook"></span> Catatan Kehadiran Hari Ini</h3><small id="helperNotesDate"></small><div id="helperNotesBody">Memuat catatan…</div><button id="helperDashboardOpen" class="btn primary wide">Isi Kehadiran Kelas</button></section><div class="card v23-panel"><h3>Ringkasan saya</h3><div id="v23StudentNotice"></div><button id="v23MyReport" class="btn ghost">Cetak laporan saya</button></div>
       <div class="student-hero">
         <span class="eyebrow">AKADEMIK SAYA</span><h2 id="studentGreeting">Selamat datang</h2><p id="studentMeta"></p>
@@ -310,13 +310,13 @@
 <dialog id="v23Dialog"><button id="v23Close" class="btn ghost">Tutup</button><div id="v23Detail"></div></dialog>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 
-<script src="firebase-config.js?v=23.7"></script>
+<script src="firebase-config.js?v=23.8"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="pdf-engine-v237.js"></script>
-<script src="progress-report-v237.js"></script>
-<script src="awards-v237.js"></script>
-<script src="app-v237.js"></script>
+<script src="pdf-engine-v238.js"></script>
+<script src="progress-report-v238.js"></script>
+<script src="awards-v238.js"></script>
+<script src="app-v238.js"></script>
 </body>
 </html>
