@@ -216,3 +216,7 @@ Upload all changed files together, publish firestore.rules for studentPhotos. Ve
 
 ## V23.8 candidate
 Admin: profil siswa > cetak > Publikasikan laporan. Lainnya > Publikasi Dokumen untuk menarik atau membuka ulang snapshot terbaru per siswa. Siswa: Dokumen. Awards baru disimpan sebagai draf; publish/tarik dari riwayat. Awards lama tanpa status tertutup untuk siswa sampai admin publish. Rules wajib diperbarui. Belum ada publikasi global/massal, jadwal, histori revisi, bobot penghargaan, notifikasi atau PDF massal. Belum diuji Firebase langsung maupun visual PDF.
+
+
+## V23.8.1
+18 isolated submenu panels; local navigation; rules unchanged. Static checks only; live Firebase and browser regression pending.

@@ -10,11 +10,11 @@ let gradeImportRows=[],attendanceImportRows=[],preparedPhoto=null;
 let charts={};
 const pageCache=new Map(), chartKeys=new Map();
 let activePage='', attendanceIndex=new WeakMap(), liveFrame=0;
-function pageKey(page){const d=today();return page==='adminDashboard'?[records,users,classRoster,attendance,leaveRequests,d,calendarReady,schoolDays.get(d)]:page==='adminAcademic'?[records,subjects,classRoster,users]:page==='adminAttendance'?[attendance,leaveRequests,classRoster,users,d]:page==='adminSettings'?[users,classRoster]:page==='studentAcademic'?[records,summaries,attendance,leaveRequests,helperRows,d,calendarReady,schoolDays.get(d)]:[attendance,leaveRequests,d,calendarReady,schoolDays.get(d)];}
+function pageKey(page){page=page.split(':')[0];const d=today();return page==='adminDashboard'?[records,users,classRoster,attendance,leaveRequests,d,calendarReady,schoolDays.get(d)]:page==='adminAcademic'?[records,subjects,classRoster,users]:page==='adminAttendance'?[attendance,leaveRequests,classRoster,users,d]:page==='adminSettings'?[users,classRoster]:page==='studentAcademic'?[records,summaries,attendance,leaveRequests,helperRows,d,calendarReady,schoolDays.get(d)]:[attendance,leaveRequests,d,calendarReady,schoolDays.get(d)];}
 function cachedRender(page,fn){const key=pageKey(page),old=pageCache.get(page);if(old&&key.every((v,i)=>v===old[i]))return;fn();pageCache.set(page,key);}
 function activeTab(id){return $(id).querySelector('button.active')?.dataset.tab;}
 function renderAttendanceTab(){const tab=activeTab('attendanceTabs');if(tab==='attendanceTodayPanel')renderAttendanceToday();if(tab==='attendanceRequestsPanel')renderLeaveRequestsAdmin();if(tab==='attendanceRecapPanel')renderRecap();const n=leaveRequests.filter(x=>x.status==='Menunggu').length;$('requestBadge').textContent=n;$('requestBadge').classList.toggle('hidden',!n);}
-function scheduleLiveRender(){if(liveFrame)return;liveFrame=requestAnimationFrame(()=>{liveFrame=0;if(!profile||!currentUser)return;if(activePage==='adminDashboard')cachedRender(activePage,renderAdminDashboard);if(activePage==='adminAttendance'){pageCache.delete(activePage);const tab=activeTab('attendanceTabs');if(tab!=='attendanceTodayPanel')renderAttendanceTab();else{const n=leaveRequests.filter(x=>x.status==='Menunggu').length;$('requestBadge').textContent=n;$('requestBadge').classList.toggle('hidden',!n);}}if(activePage==='studentAcademic')cachedRender(activePage,renderStudentAcademic);if(activePage==='studentAttendance')cachedRender(activePage,renderStudentAttendance);});}
+function scheduleLiveRender(){if(liveFrame)return;liveFrame=requestAnimationFrame(()=>{liveFrame=0;if(!profile||!currentUser)return;if(activePage==='adminDashboard')cachedRender(activePage,renderAdminDashboard);if(activePage==='adminAttendance'&&subPage){pageCache.delete(activePage);const tab=activeTab('attendanceTabs');if(tab!=='attendanceTodayPanel')renderAttendanceTab();else{const n=leaveRequests.filter(x=>x.status==='Menunggu').length;$('requestBadge').textContent=n;$('requestBadge').classList.toggle('hidden',!n);}}if(activePage==='studentAcademic')cachedRender(activePage,renderStudentAcademic);if(activePage==='studentAttendance')cachedRender(activePage,renderStudentAttendance);});}
 
 
 function msg(id,text,type=""){const el=$(id);if(!el)return;el.textContent=text||"";el.className="message"+(type?" "+type:"")}
@@ -58,20 +58,39 @@ function buildNavigation(){const nav=isAdmin()?NAV_ADMIN:NAV_STUDENT;for(const i
 function setActiveNav(page){
   document.querySelectorAll("[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page===page));
 }
+let subPage='';
+function openSub(key){
+ const root=$(activePage+'Page');if(!root)return;
+ const target=[...root.querySelectorAll('[data-subpanel]')].find(e=>e.dataset.subpanel===key);
+ if(key&&!target)return;subPage=key;
+ root.querySelectorAll('[data-subpanel]').forEach(e=>e.classList.toggle('hidden',e!==target));
+ root.querySelectorAll('.clean-menu,.clean-home-summary').forEach(e=>e.classList.toggle('hidden',!!key));
+ if(target){const panel=target.querySelector('.tab-panel');if(panel){const tab=document.querySelector(`[data-tab="${panel.id}"]`);if(tab){tab.parentElement.querySelectorAll('button').forEach(b=>b.classList.toggle('active',b===tab));}panel.classList.remove('hidden');}}
+ window.scrollTo(0,0);
+ if(key==='roster')cachedRender('adminAcademic:roster',renderV23Admin);
+ if(key==='grades')cachedRender('adminAcademic:grades',renderAdminAcademic);
+ if(key==='subjects')cachedRender('adminAcademic:subjects',renderSubjects);
+ if(['today','requests','recap','attupload'].includes(key))renderAdminAttendance();
+ if(key==='helpers')cachedRender('adminSettings:helpers',renderSettings);
+ if(key==='holiday')renderHolidays();
+ if(key==='trend')renderStudentChart();if(key==='mygrades')renderStudentGrades();
+ if(['calendar','history','leaves'].includes(key))renderStudentAttendance();
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-sub],[data-subback]');if(b)openSub(b.dataset.sub||'');});
 function showPage(page){
   const el=$(page+"Page"); if(!el||!profile)return;
   if((isAdmin()&&!page.startsWith("admin"))||(!isAdmin()&&!page.startsWith("student")))return;
   document.querySelectorAll(".page").forEach(p=>p.classList.toggle("hidden",p!==el));
   awardsUI.reset();
-  activePage=page;
+  activePage=page;subPage="";openSub("");window.scrollTo(0,0);
   el.classList.remove("hidden"); setActiveNav(page);
   const nav=(isAdmin()?NAV_ADMIN:NAV_STUDENT).find(x=>x[0]===page);
   if(page==="studentHelper"){$("pageTitle").textContent="Isi Kehadiran";$("pageSubtitle").textContent=""} if(nav){$("pageTitle").textContent=nav[3];$("pageSubtitle").textContent=nav[4]}
   if((isAdmin()&&!page.startsWith("admin"))||(!isAdmin()&&!page.startsWith("student"))){el.classList.add("hidden");return;}
   if(page==="adminDashboard")cachedRender(page,renderAdminDashboard);
-  if(page==="adminAcademic")cachedRender(page,renderAdminAcademic);
-  if(page==="adminAttendance")cachedRender(page,renderAdminAttendance);
-  if(page==="adminSettings")cachedRender(page,renderSettings);
+  
+  
+  
   if(page==="studentAcademic")cachedRender(page,renderStudentAcademic);
   if(page==="studentAttendance")cachedRender(page,renderStudentAttendance);
   if(page==="studentHelper")renderHelperAttendance();
@@ -219,7 +238,7 @@ function renderAdminDashboard(){
   $("dashPresent").textContent=todayStats.hadir;
   $("dashAttendanceState").textContent=todayStats.total?`${todayStats.total} siswa tercatat`:"Belum diabsen";
   const pending=leaveRequests.filter(x=>x.status==="Menunggu").length;$("dashPending").textContent=pending;
-  renderAttentionList(); renderTodayAttendanceSummary(todayRows); renderAdminTrend(); renderV23Admin(); renderAdminNotes();
+  renderAttentionList(); renderTodayAttendanceSummary(todayRows); renderAdminTrend(); renderAdminNotes();
 }
 
 let attentionIssues=[];
@@ -311,7 +330,6 @@ function renderAdminTrend(){
 
 /* ADMIN ACADEMIC */
 function renderAdminAcademic(){
-  renderV23Admin();
   const classes=unique(records.map(r=>r.kelas)).sort(),sems=unique(records.map(r=>r.semester)).sort((a,b)=>semesterRank(a)-semesterRank(b));
   fillSelect("academicClassFilter",classes,"Semua kelas");fillSelect("academicSemesterFilter",sems,"Semua semester");
   if(activeTab("academicTabs")==="academicTablePanel")renderAcademicTable();if(activeTab("academicTabs")==="academicSubjectsPanel")renderSubjects();
@@ -873,7 +891,7 @@ function renderStudentAcademic(){
   const latestSummary=[...summaries].sort((a,b)=>semesterRank(a.semester)-semesterRank(b.semester)).at(-1);$("studentPosition").textContent=latestSummary?.rank?`${latestSummary.rank} / ${latestSummary.classSize||"—"}`:"—";
   const keys=scoreKeys(ordered),metric=$("studentMetricSelect"),old=metric.value;metric.innerHTML='<option value="average">Rata-rata</option>'+keys.map(k=>`<option value="${esc(k)}">${esc(subjectLabel(k))}</option>`).join("");if([...metric.options].some(o=>o.value===old))metric.value=old;
   const sem=$("studentSemesterSelect"),oldSem=sem.value,sems=ordered.map(r=>r.semester);sem.innerHTML=sems.map(s=>`<option value="${esc(s)}">${esc(s)}</option>`).join("");if(sems.includes(oldSem))sem.value=oldSem;else if(sems.length)sem.value=sems.at(-1);
-  renderStudentChart();renderStudentGrades();renderV23Student();renderHelperNotes();
+  if(subPage==='trend')renderStudentChart();if(subPage==='mygrades')renderStudentGrades();renderV23Student();renderHelperNotes();
 }
 $("studentMetricSelect").addEventListener("change",renderStudentChart);$("studentSemesterSelect").addEventListener("change",renderStudentGrades);
 function renderStudentChart(){
@@ -915,18 +933,18 @@ function renderStudentAttendance(){
   $("stuAttendancePercentMeta").textContent=`${stat.hadir} hadir dari ${stat.total} hari tercatat`;
 
   // Riwayat menampilkan data terbaru secara keseluruhan.
-  $("studentAttendanceHistory").innerHTML=[...allRows]
+  if(subPage==='history')$("studentAttendanceHistory").innerHTML=[...allRows]
     .sort((x,y)=>String(y.date).localeCompare(String(x.date)))
     .map(x=>`<div class="history-row"><b>${esc(x.date)}</b> · ${esc(x.status)}${x.note?`<small> · ${esc(x.note)}</small>`:""}</div>`)
     .join("")||'<div class="muted">Belum ada data kehadiran.</div>';
 
-  $("studentLeaveHistory").innerHTML=[...leaveRequests]
+  if(subPage==='leaves')$("studentLeaveHistory").innerHTML=[...leaveRequests]
     .sort((x,y)=>String(y.createdAt||"").localeCompare(String(x.createdAt||"")))
     .map(x=>`<div class="history-row"><b>${esc(x.type)} · ${esc(x.startDate)}</b><small>${esc(x.status||"Menunggu")}${x.note?` · ${esc(x.note)}`:""}</small></div>`)
     .join("")||'<div class="muted">Belum ada pengajuan.</div>';
 
   // Kalender tetap mengikuti bulan yang dipilih.
-  renderStudentAttendanceCalendar();
+  if(subPage==='calendar')renderStudentAttendanceCalendar();
 }
 $("studentAttendanceMonth").addEventListener("change",renderStudentAttendanceCalendar);
 function renderStudentAttendanceCalendar(){
@@ -1153,7 +1171,7 @@ function renderHolidays(){$('v23Holidays').innerHTML=[...schoolDays].sort().map(
 function renderAdminNotes(){const d=today(),rows=leaveRequests.filter(x=>x.startDate<=d&&(x.endDate||x.startDate)>=d&&['Disetujui','Menunggu'].includes(x.status));$('adminNotesDate').textContent=dateID(d);$('adminNotesBody').innerHTML=rows.length?['Disetujui','Menunggu'].map(st=>{const rr=rows.filter(x=>x.status===st);return rr.length?`<h4>${st} (${rr.length})</h4>${rr.map(x=>`<div class="note-row"><b>${esc(x.name||x.nis)} — ${esc(x.type)}</b><small>${esc(x.note||'Tanpa keterangan')} · ${esc(dateID(x.startDate))}${x.endDate&&x.endDate!==x.startDate?' – '+esc(dateID(x.endDate)):''}</small></div>`).join('')}`:''}).join(''):'<p class="note-empty">Tidak ada pengajuan izin atau sakit hari ini.</p>';$('notesManage').classList.toggle('hidden',!rows.length);}
 function renderHelperNotes(){const el=$('helperDailyNotes');el.classList.toggle('hidden',!profile?.attendanceHelper);if(!profile?.attendanceHelper)return;const rr=finalAttendanceRows(helperRows).filter(x=>x.date===today()&&x.source==='Pengajuan'&&['Izin','Sakit'].includes(x.status));$('helperNotesBody').innerHTML=rr.map(x=>`<div class="note-row"><b>${esc(x.name||x.nis)}</b><span>${esc(x.status)} · Terkunci</span></div>`).join('')||'<p class="note-empty">Belum ada status izin/sakit yang disetujui.</p>';$('helperNotesDate').textContent=dateID();const state=helperDayState();$('helperDashboardOpen').disabled=!state.allowed;$('helperDashboardOpen').textContent=state.allowed?'Isi Kehadiran Kelas':state.reason;}
 $('helperDashboardOpen').onclick=()=>{if(helperDayState().allowed)showPage('studentHelper')};
-$('notesManage').onclick=()=>{showPage('adminAttendance');document.querySelector('[data-tab="attendanceRequestsPanel"]').click()};
+$('notesManage').onclick=()=>{showPage('adminAttendance');openSub("requests")};
 function startLive(){const uid=currentUser.uid;for(const name of ['attendance','leaveRequests']){let firstServer=true;let q=db.collection(name);if(!isAdmin())q=q.where('nis','==',String(profile.nis));liveStops.push(q.onSnapshot({includeMetadataChanges:true},snap=>{if(currentUser?.uid!==uid)return;const previous=name==='attendance'?attendance:leaveRequests;if(snap.metadata.fromCache)return;const changes=snap.docChanges();const map=new Map(previous.map(x=>[x.id,x]));let changed=false;if(!snap.metadata.fromCache){const ids=new Set(snap.docs.map(d=>d.id));for(const id of map.keys())if(!ids.has(id)){map.delete(id);changed=true;}}const incoming=firstServer?snap.docs.map(doc=>({type:"modified",doc})):changes;firstServer=false;for(const c of incoming){const id=c.doc.id;if(c.type==='removed'){changed=map.delete(id)||changed;continue;}const row={id,...c.doc.data()};const old=map.get(id);if(!old||JSON.stringify(old)!==JSON.stringify(row)){map.set(id,row);changed=true;}}if(!changed)return;const rows=[...map.values()];if(name==='attendance')attendance=rows;else leaveRequests=rows;scheduleLiveRender();},e=>console.error('Sinkronisasi',e)))}if(profile.attendanceHelper===true&&!isAdmin()){const cls=String(profile.attendanceHelperClass||profile.kelas||'');if(cls)liveStops.push(db.collection('attendance').where('kelas','==',cls).where('date','==',today()).onSnapshot(q=>{if(currentUser?.uid!==uid)return;helperRows=q.docs.map(d=>({id:d.id,...d.data()}));renderHelperNotes();if(!$('studentHelperPage').classList.contains('hidden')){for(const row of $('helperAttendanceList').querySelectorAll('.att-row')){const r=attendanceLookup(row.dataset.nis,today(),helperRows);if(r&&['Pengajuan','Manual'].includes(r.source)){row.dataset.locked='1';row.dataset.status=r.status;row.querySelector('.status-pill').textContent=r.status+' · Terkunci';row.querySelector('input')?.remove();row.classList.add('approved-lock')}}}},e=>{$('helperNotesBody').textContent='Gagal memuat catatan kelas: '+e.message}));}liveStops.push(db.collection('schoolDays').onSnapshot(q=>{schoolDays.clear();q.forEach(d=>schoolDays.set(d.id,d.data().name));calendarReady=true;renderHolidays();if(isAdmin()&&!$("adminDashboardPage").classList.contains("hidden"))renderTodayAttendanceSummary(attendanceForDate(today()));if(isStudent()){renderHelperNotes();if(!$("studentAttendancePage").classList.contains("hidden"))renderStudentAttendance()}},e=>{calendarReady=false;console.error(e)}))}
 function renderRoster(){const q=$('rosterSearch').value.toLowerCase();$('rosterList').innerHTML=activeRoster().filter(x=>`${x.name} ${x.nis}`.toLowerCase().includes(q)).map(x=>`<button class="roster-row" data-roster="${esc(x.nis)}"><span>${esc(x.name)}</span><small>${esc(x.kelas)} · ${esc(x.nis)}</small></button>`).join('')||'Tidak ada siswa.';}
 $('rosterSearch').oninput=renderRoster;
