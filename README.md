@@ -1,3 +1,45 @@
+# PakKom Student Analytics V23.8.7 — Clean & Simple
+
+Gunakan file di root repository. Cadangkan commit lama, unggah semua file ZIP, lalu hapus hanya file lama dalam daftar berikut. Jangan hapus .git, .github, .firebaserc atau konfigurasi tambahan yang tidak ada dalam ZIP asal. Rules tidak berubah. Kalender mempertahankan format lama national/weekend pada pembacaan, tetapi pilihan baru hanya active/holiday/leave. Libur bawaan masih 2026 dan belum diverifikasi ulang.
+
+## File lama yang dapat dihapus setelah upload
+- `app-v237.js`
+- `app-v238.js`
+- `app-v2381.js`
+- `app-v2382.js`
+- `app-v2383.js`
+- `app-v2384.js`
+- `app-v2385.js`
+- `app-v2386.js`
+- `app-v23861.js`
+- `awards-v237.js`
+- `awards-v238.js`
+- `awards-v2381.js`
+- `awards-v2382.js`
+- `awards-v2383.js`
+- `awards-v2384.js`
+- `awards-v2385.js`
+- `calendar-v2386.css`
+- `calendar-v2386.js`
+- `calendar-v23861.js`
+- `identity-v2384.js`
+- `pdf-engine-v237.js`
+- `pdf-engine-v238.js`
+- `pdf-engine-v2381.js`
+- `pdf-engine-v2382.js`
+- `pdf-engine-v2383.js`
+- `pdf-engine-v2384.js`
+- `pdf-engine-v2385.js`
+- `progress-report-v237.js`
+- `progress-report-v238.js`
+- `progress-report-v2381.js`
+- `progress-report-v2382.js`
+- `progress-report-v2383.js`
+- `progress-report-v2384.js`
+- `style-v2381.css`
+- `style-v2382.css`
+
+## Dokumentasi historis
 # PakKom Student Analytics — V20 Clean Rebuild
 
 Versi ini adalah rebuild bersih. Tidak membawa struktur halaman/CSS lama dari V15–V18.
