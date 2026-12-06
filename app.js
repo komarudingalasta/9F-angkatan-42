@@ -106,6 +106,7 @@ async function init(){
   }
 }
 async function handleAuthState(user){
+  awardsUI.reset();
   currentUser=user;
   stopLive();
   pageCache.clear();chartKeys.clear();attendanceIndex=new WeakMap();activePage="";if(liveFrame)cancelAnimationFrame(liveFrame);liveFrame=0;Object.values(charts).forEach(c=>c.destroy());charts={};
@@ -1176,5 +1177,6 @@ $('v23HolidaySave').onclick=async()=>{if(!isAdmin())return;const d=$('v23Holiday
 $('v23Holidays').onclick=async e=>{const d=e.target.dataset.holidayDelete;if(!d||!isAdmin()||!confirm('Hapus libur ini?'))return;try{await db.collection('schoolDays').doc(d).delete();await loadCalendar()}catch(e){alert(e.message)}};
 $('v23Export').onclick=async()=>{if(!isAdmin())return;const uid=currentUser.uid;try{await ensureExcel()}catch(e){alert(e.message);return}if(currentUser?.uid!==uid||!isAdmin())return;const p=recapPeriod();if(!p.valid)return alert('Periode tidak valid.');const data=activeRoster().map(x=>{const a=attendanceStats(attendance.filter(r=>String(r.nis)===String(x.nis)&&(p.mode==='custom'?r.date>=p.start&&r.date<=p.end:r.date.startsWith(p.month))));return {NIS:String(x.nis),Nama:x.name,Hadir:a.hadir,Sakit:a.sakit,Izin:a.izin,Alpa:a.alpa,'Hari tercatat':a.total,'Persentase hadir':a.percentage}});const w=XLSX.utils.book_new();XLSX.utils.book_append_sheet(w,XLSX.utils.json_to_sheet(data),'Rekap');XLSX.writeFile(w,`Rekap-${p.month||p.start+'-'+p.end}.xlsx`)};
 
+const awardsUI=window.installPakKomAwards({$,esc,semesterRank,subjectLabel,today,isAdmin,activeRoster,finalAttendanceRows,state:()=>({profile,currentUser,db,records})});
 init();
 })();

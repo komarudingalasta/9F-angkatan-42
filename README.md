@@ -207,3 +207,6 @@ Laporan A4 per siswa, grafik semester, rentang tanggal kehadiran, identitas dan 
 
 ## V23.6 Student Awards (tahap 1)
 Publish firestore.rules sebelum memakai menu Student Awards. Admin membuka menu Siswa, siswa membuka Lainnya. Kandidat dipilih manual sebelum batch penerbitan. Kehadiran dibandingkan terhadap tanggal tercatat kelas, bukan kalender resmi; verifikasi hari yang belum diinput. Kategori karakter dan teladan semester menggunakan kategori manual. Cetak satu sertifikat melalui browser. Tidak ada listener baru. Foto dan redesign laporan belum termasuk tahap ini.
+
+## V23.6.2
+Awards: dependency injection from private app scope, separate responsive workspace, indexed candidate calculations, contextual fields, session reset. Firestore rules unchanged.
