@@ -293,3 +293,6 @@ Grafik siswa berlabel nilai, warna per segmen, ringkasan lokal, Personal Best da
 
 ## V23.9.4 — Minimalist & Achievement Edition
 Student navigation: Beranda, Akademik, Kehadiran; profile via header avatar. Automatic theme from own published awards, fetched once per login and refreshed on explicit request. Same-day publication ties use document ID because existing publishedDate has day precision. Manual awards use Golden Scholar; attendance improvement uses Purple Rise. Three distinct published kinds override to Midnight Elite. No theme writes or rules changes. Profile photo fetched once per login. Existing awards dialog reuses session data. Live award changes on another device require refresh or new login. Browser and production Firebase testing still required.
+
+## V23.9.5 Clean Dashboard
+Remove manual award refresh and unpublished report shortcut for all students. Helper daily notes on Home only; attendance summary on Attendance. Published report card shown only for published own reports. Rules unchanged.
