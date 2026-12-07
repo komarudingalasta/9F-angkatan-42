@@ -8,8 +8,8 @@
 <link href="manifest.webmanifest" rel="manifest"/>
 <link href="icon.svg" rel="icon" type="image/svg+xml"/>
 <title>PakKom Student Analytics</title>
-<link href="style.css?v=23.9.5" rel="stylesheet"/>
-<link rel="stylesheet" href="calendar.css?v=23.9.5">
+<link href="style.css?v=23.9.6" rel="stylesheet"/>
+<link rel="stylesheet" href="calendar.css?v=23.9.6">
 </head>
 <body>
 <div class="startup-screen" id="bootScreen">
@@ -195,7 +195,7 @@
 <div class="clean-sub hidden" data-subpanel="maintenance"><button class="clean-back" data-subback="" type="button">‹ Kembali</button><h3 class="clean-title">Pemeliharaan data</h3><div class="card v23-panel"><h3>Pemeliharaan data</h3><div class="hidden" id="v23AdminNotice"></div><div class="v23-actions"><button class="btn ghost" id="v23Integrity">Periksa integritas</button><button class="btn ghost" id="v23Refresh">Sinkronkan</button><button class="btn ghost" id="v23Audit">Riwayat koreksi</button></div><div id="v23IntegrityResult"></div></div></div></section>
 <!-- STUDENT -->
 <section class="page student-page hidden" id="studentDocumentsPage"><div class="card"><button class="btn ghost" data-page="studentAcademic">‹ Akademik</button></div><div class="card hidden" id="publishedReportCard"><h3>Laporan perkembangan</h3><div id="studentDocsBody"></div></div><p id="studentDocsStatus" role="status" class="muted"></p><div class="card"><button class="btn ghost" data-open-awards="">Penghargaan saya</button></div></section><section class="page student-page hidden" id="studentSettingsPage"><div class="card"><button class="btn ghost" data-page="studentHome">‹ Kembali</button><div class="profile-head"><div id="profileAvatar" class="student-avatar"></div><h3 id="profileName">Akun saya</h3><p id="profileMeta"></p></div><label class="photo-picker" for="myPhoto">Ubah foto profil</label><input class="hidden" accept="image/*" id="myPhoto" type="file"/><button class="btn ghost" id="removePhoto">Hapus foto</button><p id="photoStatus" role="status"></p><button class="btn ghost danger" id="mobileLogoutBtn" type="button"><span data-icon="logout"></span> Keluar</button></div></section>
-<section class="page student-page hidden" id="studentHomePage"><div class="student-home"><p class="eyebrow" id="homeTheme">PAKKOM STUDENT</p><h2 id="homeGreeting"></h2><p id="homeMeta" class="muted"></p><button class="home-primary" data-page="studentAcademic"><small>Rata-rata semester terakhir</small><strong id="homeAvg">—</strong><span id="homeDelta"></span></button><div class="home-grid"><button data-page="studentAttendance"><small>Kehadiran</small><strong id="homeAttendance">—</strong></button><button data-page="studentDocuments"><small>Penghargaan</small><strong id="homeAwards">—</strong></button></div><p id="homeBest" class="home-best hidden"></p><p id="homeSync" role="status" class="muted"></p><section class="daily-notes hidden" id="helperDailyNotes"><h3><span data-icon="notebook"></span> Catatan Kehadiran Hari Ini</h3><small id="helperNotesDate"></small><div id="helperNotesBody">Memuat catatan…</div><button class="btn primary wide" id="helperDashboardOpen">Isi Kehadiran Kelas</button></section></div></section><section class="page student-page hidden" id="studentAcademicPage"><div class="clean-home-summary"><div class="student-hero">
+<section class="page student-page hidden" id="studentHomePage"><div class="student-home"><p class="eyebrow" id="homeTheme">PAKKOM STUDENT</p><h2 id="homeGreeting"></h2><p id="homeMeta" class="muted"></p><button class="home-primary" data-page="studentAcademic"><small>Rata-rata semester terakhir</small><strong id="homeAvg">—</strong><span id="homeDelta"></span></button><div class="home-grid"><button data-page="studentAttendance"><small>Kehadiran</small><strong id="homeAttendance">—</strong></button><button data-page="studentDocuments"><small>Penghargaan</small><strong id="homeAwards">—</strong></button></div><div id="earnedThemeList" class="earned-themes hidden"></div><p id="homeBest" class="home-best hidden"></p><p id="homeSync" role="status" class="muted"></p><section class="daily-notes hidden" id="helperDailyNotes"><h3><span data-icon="notebook"></span> Catatan Kehadiran Hari Ini</h3><small id="helperNotesDate"></small><div id="helperNotesBody">Memuat catatan…</div><button class="btn primary wide" id="helperDashboardOpen">Isi Kehadiran Kelas</button></section></div></section><section class="page student-page hidden" id="studentAcademicPage"><div class="clean-home-summary"><div class="student-hero">
 <h3>Ringkasan akademik</h3>
 <div class="student-metrics">
 <div><small>Rata-rata terbaru</small><strong id="studentLatestAvg">—</strong></div>
@@ -253,7 +253,7 @@
 <div class="card inset-card"><h4>Mengapa siswa ini muncul?</h4><div id="attentionReasons"></div></div>
 </div>
 </div>
-<dialog id="studentLogoutDialog" class="student-logout"><h3>Keluar dari akun?</h3><p>Kamu dapat masuk kembali kapan saja.</p><div class="home-grid"><button class="btn ghost" id="cancelStudentLogout">Batal</button><button class="btn" id="confirmStudentLogout">Ya, keluar</button></div><p id="logoutStatus" role="status"></p></dialog></main>
+<dialog id="celebrationDialog" class="celebration-dialog" oncancel="event.preventDefault()"><div class="celebration-icon">🏆</div><h2>Selamat!</h2><p>Prestasi barumu telah diterbitkan. Kamu memperoleh tema dashboard khusus.</p><ul id="celebrationAwards"></ul><div id="celebrationChoices"></div><p id="celebrationStatus" role="status"></p></dialog><dialog id="studentLogoutDialog" class="student-logout"><h3>Keluar dari akun?</h3><p>Kamu dapat masuk kembali kapan saja.</p><div class="home-grid"><button class="btn ghost" id="cancelStudentLogout">Batal</button><button class="btn" id="confirmStudentLogout">Ya, keluar</button></div><p id="logoutStatus" role="status"></p></dialog></main>
 <nav class="mobile-nav" id="mobileNav"></nav>
 </div>
 <div class="modal hidden" id="leaveModal">
@@ -271,14 +271,14 @@
 <section aria-label="Student Awards" class="aw-page hidden" id="awardsDialog"><div class="aw-top"><strong>Student Awards</strong><button class="btn ghost" id="awardsClose" type="button">Kembali</button></div><div id="awardsDetail"></div></section>
 <dialog id="v23Dialog"><button class="btn ghost" id="v23Close">Tutup</button><div id="v23Detail"></div></dialog>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-<script src="firebase-config.js?v=23.9.5"></script>
+<script src="firebase-config.js?v=23.9.6"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="identity.js?v=23.9.5"></script>
-<script src="pdf-engine.js?v=23.9.5"></script>
-<script src="progress-report.js?v=23.9.5"></script>
-<script src="awards.js?v=23.9.5"></script>
-<script src="app.js?v=23.9.5"></script>
+<script src="identity.js?v=23.9.6"></script>
+<script src="pdf-engine.js?v=23.9.6"></script>
+<script src="progress-report.js?v=23.9.6"></script>
+<script src="awards.js?v=23.9.6"></script>
+<script src="app.js?v=23.9.6"></script>
 </body>
 </html>
