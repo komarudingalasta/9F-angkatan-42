@@ -284,3 +284,6 @@ Admin attendance listener limited to today; historical data retained in session.
 
 ## V23.9.1 — Bento Typography
 Eight category palettes, larger adaptive typography, centered metric, single signature line, no duplicate semester. Helvetica remains the embedded PDF standard-font fallback; custom fonts not bundled. No database changes.
+
+## V23.9.2
+Compact attendance, explicit delete mode, document identity and selectable document dates. Existing published snapshots remain unchanged.
