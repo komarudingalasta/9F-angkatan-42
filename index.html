@@ -8,8 +8,8 @@
 <link href="manifest.webmanifest" rel="manifest"/>
 <link href="icon.svg" rel="icon" type="image/svg+xml"/>
 <title>PakKom Student Analytics</title>
-<link href="style.css?v=23.9.2" rel="stylesheet"/>
-<link rel="stylesheet" href="calendar.css?v=23.9.2">
+<link href="style.css?v=23.9.3" rel="stylesheet"/>
+<link rel="stylesheet" href="calendar.css?v=23.9.3">
 </head>
 <body>
 <div class="startup-screen" id="bootScreen">
@@ -204,8 +204,8 @@
 </div>
 </div></div>
 <div class="clean-sub hidden" data-subpanel="trend"><button class="clean-back" data-subback="" type="button">‹ Kembali</button><h3 class="clean-title">Perjalanan akademik</h3><div class="card">
-<div class="section-head responsive"><div><span class="eyebrow">PERKEMBANGAN</span><h3>Perjalanan Akademik</h3></div><select id="studentMetricSelect"><option value="average">Rata-rata</option></select></div>
-<div class="chart-wrap"><canvas id="studentTrendChart"></canvas></div>
+<div class="section-head responsive"><select aria-label="Mata pelajaran" id="studentMetricSelect"><option value="average">Rata-rata</option></select></div>
+<div class="chart-wrap"><canvas id="studentTrendChart"></canvas></div><div class="journey-legend"><span>🟢 Naik</span><span>🔴 Turun</span><span>🟠 Tetap</span></div><div id="studentJourneyInsights"></div>
 </div></div><div class="clean-sub hidden" data-subpanel="mygrades"><button class="clean-back" data-subback="" type="button">‹ Kembali</button><h3 class="clean-title">Nilai saya</h3><div class="card">
 <div class="section-head responsive"><div><span class="eyebrow">NILAI</span><h3>Nilai Saya</h3></div><select id="studentSemesterSelect"></select></div>
 <div class="grade-grid" id="studentGradeGrid"></div>
@@ -271,14 +271,14 @@
 <section aria-label="Student Awards" class="aw-page hidden" id="awardsDialog"><div class="aw-top"><strong>Student Awards</strong><button class="btn ghost" id="awardsClose" type="button">Kembali</button></div><div id="awardsDetail"></div></section>
 <dialog id="v23Dialog"><button class="btn ghost" id="v23Close">Tutup</button><div id="v23Detail"></div></dialog>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-<script src="firebase-config.js?v=23.9.2"></script>
+<script src="firebase-config.js?v=23.9.3"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="identity.js?v=23.9.2"></script>
-<script src="pdf-engine.js?v=23.9.2"></script>
-<script src="progress-report.js?v=23.9.2"></script>
-<script src="awards.js?v=23.9.2"></script>
-<script src="app.js?v=23.9.2"></script>
+<script src="identity.js?v=23.9.3"></script>
+<script src="pdf-engine.js?v=23.9.3"></script>
+<script src="progress-report.js?v=23.9.3"></script>
+<script src="awards.js?v=23.9.3"></script>
+<script src="app.js?v=23.9.3"></script>
 </body>
 </html>
