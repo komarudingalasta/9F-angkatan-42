@@ -14,7 +14,7 @@ function pageKey(page){page=page.split(':')[0];const d=today();return page==='ad
 function cachedRender(page,fn){const key=pageKey(page),old=pageCache.get(page);if(old&&key.every((v,i)=>v===old[i]))return;fn();pageCache.set(page,key);}
 function activeTab(id){return $(id).querySelector('button.active')?.dataset.tab;}
 function renderAttendanceTab(){const tab=activeTab('attendanceTabs');if(tab==='attendanceTodayPanel')renderAttendanceToday();if(tab==='attendanceRequestsPanel')renderLeaveRequestsAdmin();if(tab==='attendanceRecapPanel')renderRecap();const n=leaveRequests.filter(x=>x.status==='Menunggu').length;$('requestBadge').textContent=n;$('requestBadge').classList.toggle('hidden',!n);}
-function scheduleLiveRender(){if(liveFrame)return;liveFrame=requestAnimationFrame(()=>{liveFrame=0;if(!profile||!currentUser)return;if(activePage==='adminDashboard')cachedRender(activePage,renderAdminDashboard);if(activePage==='adminAttendance'&&subPage){if(subPage==='holiday')renderHolidays();pageCache.delete(activePage);const tab=activeTab('attendanceTabs');if(tab!=='attendanceTodayPanel')renderAttendanceTab();else{const n=leaveRequests.filter(x=>x.status==='Menunggu').length;$('requestBadge').textContent=n;$('requestBadge').classList.toggle('hidden',!n);}}if(activePage==='studentAcademic')cachedRender(activePage,renderStudentAcademic);if(activePage==='studentAttendance')cachedRender(activePage,renderStudentAttendance);});}
+function scheduleLiveRender(){if(liveFrame)return;liveFrame=requestAnimationFrame(()=>{liveFrame=0;if(!profile||!currentUser)return;if(activePage==='adminDashboard')cachedRender(activePage,renderAdminDashboard);if(activePage==='adminAttendance'&&subPage){if(subPage==='holiday')renderHolidays();pageCache.delete(activePage);const tab=activeTab('attendanceTabs');if(tab!=='attendanceTodayPanel')renderAttendanceTab();else{const n=leaveRequests.filter(x=>x.status==='Menunggu').length;$('requestBadge').textContent=n;$('requestBadge').classList.toggle('hidden',!n);}}if(activePage==='studentHome')renderStudentHome();if(activePage==='studentAcademic')cachedRender(activePage,renderStudentAcademic);if(activePage==='studentAttendance')cachedRender(activePage,renderStudentAttendance);});}
 
 
 function msg(id,text,type=""){const el=$(id);if(!el)return;el.textContent=text||"";el.className="message"+(type?" "+type:"")}
@@ -53,10 +53,20 @@ function icon(name){return `<svg class="ui-icon" viewBox="0 0 24 24" fill="none"
 document.querySelectorAll('[data-icon]').forEach(e=>e.innerHTML=icon(e.dataset.icon));
 function dateID(d=today()){return /^\d{4}-\d{2}-\d{2}$/.test(d)?new Intl.DateTimeFormat('id-ID',{dateStyle:'full',timeZone:'Asia/Jakarta'}).format(new Date(d+'T12:00:00+07:00')):String(d||'')}
 const NAV_ADMIN=[['adminDashboard','house','Beranda','Beranda',''],['adminAcademic','users','Siswa','Siswa','Nilai dan profil siswa'],['adminAttendance','calendar','Kehadiran','Kehadiran','Absensi, pengajuan, dan rekap'],['adminSettings','menu','Lainnya','Lainnya','Pengaturan dan pemeliharaan']];
-const NAV_STUDENT=[['studentAcademic','house','Beranda','Beranda','Akademik saya'],['studentAttendance','calendar','Kehadiran','Kehadiran','Rekap dan pengajuan'],['studentDocuments','book','Dokumen','Dokumen Saya',''],['studentSettings','menu','Lainnya','Lainnya','Pengaturan akun']];
+const NAV_STUDENT=[['studentHome','house','Beranda','Beranda',''],['studentAcademic','book','Akademik','Akademik',''],['studentAttendance','calendar','Kehadiran','Kehadiran','']];
+const THEMES={ocean:'Ocean Blue',gold:'Golden Scholar',emerald:'Emerald Star',purple:'Purple Rise',elite:'Midnight Elite'};
+let studentAwards=null,studentAwardPending=null,studentPhoto=null;
+function achievementTheme(items){const valid=items.filter(x=>x.status==='published');if(new Set(valid.map(x=>x.kind).filter(Boolean)).size>=3)return 'elite';const order=[...valid].sort((a,b)=>String(b.publishedDate||b.documentDate||'').localeCompare(String(a.publishedDate||a.documentDate||''))||String(b.id||'').localeCompare(String(a.id||'')));const k=order[0]?.kind;return ['academic','subject','manual'].includes(k)?'gold':['perfect','consistency'].includes(k)?'emerald':['improvement','subjectImprovement','attendanceImprovement'].includes(k)?'purple':'ocean';}
+function renderStudentTheme(){if(!isStudent())return;const t=achievementTheme(studentAwards||[]);$('app').dataset.studentTheme=t;$('homeTheme').textContent=THEMES[t];$('homeAwards').textContent=studentAwards===null?'—':studentAwards.length;}
+async function getStudentAwards(force=false){if(!isStudent())return [];if(studentAwardPending)return studentAwardPending;if(!force&&studentAwards!==null)return studentAwards;const uid=currentUser.uid;const pending=(async()=>{try{const q=await db.collection('awards').where('nis','==',String(profile.nis)).where('status','==','published').get({source:'server'});const rows=q.docs.map(d=>({...d.data(),id:d.id}));if(currentUser?.uid!==uid)throw Error('Sesi berubah');studentAwards=rows;$('homeSync').textContent='';renderStudentTheme();return rows;}catch(e){if(currentUser?.uid===uid)$('homeSync').textContent='Prestasi belum dapat diperbarui. Coba lagi nanti.';throw e;}})();studentAwardPending=pending;try{return await pending}finally{if(studentAwardPending===pending)studentAwardPending=null;}}
+function renderAvatar(){const name=profile?.name||'Siswa',initial=name.trim().split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase();for(const id of ['studentAvatar','profileAvatar']){const el=$(id);el.replaceChildren();if(typeof studentPhoto==='string'&&/^data:image\/(jpeg|png|webp);base64,/.test(studentPhoto)){const img=document.createElement('img');img.src=studentPhoto;img.alt='';el.append(img)}else el.textContent=initial;}$('profileName').textContent=name;$('profileMeta').textContent=`NIS ${profile?.nis||'—'} · Kelas ${profile?.kelas||'—'}`;}
+async function loadStudentPhoto(){const uid=currentUser?.uid;try{const q=await db.collection('studentPhotos').doc(uid).get();if(currentUser?.uid===uid){studentPhoto=q.data()?.photo||null;renderAvatar()}}catch(e){console.warn('Foto profil',e)}}
+function renderStudentHome(){if(!isStudent())return;const rows=[...records].sort((a,b)=>semesterRank(a.semester)-semesterRank(b.semester)),vals=rows.map(rowAvg).filter(Number.isFinite),last=vals.at(-1),prev=vals.at(-2);$('homeGreeting').textContent='Halo, '+(profile.name||'Siswa').split(' ')[0]+'!';$('homeMeta').textContent='Kelas '+(profile.kelas||'—');$('homeAvg').textContent=fmt(last);$('homeDelta').textContent=Number.isFinite(prev)&&Number.isFinite(last)?`${last>prev?'+':''}${fmt(last-prev)} poin dari nilai sebelumnya`:'';const st=attendanceStats(attendanceForNis(profile.nis));$('homeAttendance').textContent=st.total?st.percentage+'%':'—';const best=$('homeBest');best.classList.toggle('hidden',!(vals.length>1&&last>Math.max(...vals.slice(0,-1))));best.textContent='Personal Best! Rata-rata terbarumu melampaui rekor sebelumnya.';renderStudentTheme();}
+$('homeRefresh').onclick=async()=>{const b=$('homeRefresh');b.disabled=true;try{await getStudentAwards(true)}catch(e){}finally{b.disabled=false}};
+
 function buildNavigation(){const nav=isAdmin()?NAV_ADMIN:NAV_STUDENT;for(const id of ['desktopNav','mobileNav']){$(id).innerHTML=nav.map(([page,i,label])=>`<button class="nav-btn" data-page="${page}">${icon(i)}<span>${label}</span></button>`).join('')} $('mobileNav').className=`mobile-nav ${isAdmin()?'admin':'student'}`;}
 function setActiveNav(page){
-  document.querySelectorAll("[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page===page));
+  document.querySelectorAll("[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page===(page==="studentDocuments"?"studentAcademic":page)));
 }
 let subPage='';
 function openSub(key){
@@ -91,6 +101,9 @@ function showPage(page){
   
   
   
+  if(page==="studentHome")renderStudentHome();
+  if(page==="studentSettings"){$("pageTitle").textContent="Profil Saya";$("pageSubtitle").textContent="";renderAvatar();}
+  if(page==="studentDocuments"){$("pageTitle").textContent="Prestasi & Laporan";$("pageSubtitle").textContent="";}
   if(page==="studentAcademic")cachedRender(page,renderStudentAcademic);
   if(page==="studentAttendance")cachedRender(page,renderStudentAttendance);
   if(page==="studentHelper")renderHelperAttendance();
@@ -128,7 +141,7 @@ async function init(){
 }
 async function handleAuthState(user){
   awardsUI.reset();
-  currentUser=user;
+  currentUser=user;studentAwards=null;studentAwardPending=null;studentPhoto=null;delete $("app").dataset.studentTheme;$("studentAvatar").classList.add("hidden");$("studentAvatar").replaceChildren();$("profileAvatar").replaceChildren();$("studentLogoutDialog").close();
   stopLive();
   pageCache.clear();chartKeys.clear();attendanceIndex=new WeakMap();activePage="";if(liveFrame)cancelAnimationFrame(liveFrame);liveFrame=0;Object.values(charts).forEach(c=>c.destroy());charts={};
   records=[];summaries=[];users=[];attendance=[];leaveRequests=[];classRoster=[];subjects=[];
@@ -167,11 +180,13 @@ function applyRole(){
   $("sidebarUserName").textContent=profile?.name||profile?.email||"Akun";
   $("sidebarRole").textContent=isAdmin()?"Administrator":"Siswa";
   buildNavigation();
-  if(isAdmin())showPage("adminDashboard");else showPage("studentAcademic");
+  if(isAdmin())showPage("adminDashboard");else {$("studentAvatar").classList.remove("hidden");renderAvatar();showPage("studentHome");getStudentAwards().catch(()=>{});loadStudentPhoto();}
 }
 async function logout(){if(!confirm("Keluar dari akun? Perubahan yang belum disimpan akan hilang."))return;try{await auth.signOut()}catch(e){alert("Gagal keluar: "+e.message)}}
 $("desktopLogoutBtn").addEventListener("click",logout);
-$("mobileLogoutBtn").addEventListener("click",logout);
+$("mobileLogoutBtn").addEventListener("click",()=>{$('logoutStatus').textContent='';$('studentLogoutDialog').showModal()});
+$('cancelStudentLogout').onclick=()=>$('studentLogoutDialog').close();
+$('confirmStudentLogout').onclick=async()=>{const b=$('confirmStudentLogout');b.disabled=true;try{await auth.signOut();$('studentLogoutDialog').close()}catch(e){$('logoutStatus').textContent='Gagal keluar: '+e.message}finally{b.disabled=false}};
 
 $("loginForm").addEventListener("submit",async e=>{
   e.preventDefault();
@@ -1235,8 +1250,8 @@ function startLive(){const uid=currentUser.uid;for(const name of ['attendance','
 function renderRoster(){const q=$('rosterSearch').value.toLowerCase();$('rosterList').innerHTML=activeRoster().filter(x=>`${x.name} ${x.nis}`.toLowerCase().includes(q)).map(x=>`<button class="roster-row" data-roster="${esc(x.nis)}"><span>${esc(x.name)}</span><small>${esc(x.kelas)} · ${esc(x.nis)}</small></button>`).join('')||'Tidak ada siswa.';}
 $('rosterSearch').oninput=renderRoster;
 $('rosterList').onclick=e=>{const b=e.target.closest('[data-roster]');if(!b)return;$('v23StudentSelect').value=b.dataset.roster;$('v23OpenProfile').click();};
-$('myPhoto').onchange=async()=>{const uid=currentUser?.uid,f=$('myPhoto').files[0];if(!f||!isStudent())return;if(f.size>8*1024*1024){$('photoStatus').textContent="Foto maksimal 8 MB.";return;}try{const img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=URL.createObjectURL(f);});const c=document.createElement('canvas');c.width=240;c.height=320;const scale=Math.max(240/img.width,320/img.height);c.getContext('2d').drawImage(img,(240-img.width*scale)/2,(320-img.height*scale)/2,img.width*scale,img.height*scale);URL.revokeObjectURL(img.src);const photo=c.toDataURL('image/jpeg',.65);if(photo.length>120000)throw Error('Foto terlalu besar');if(currentUser?.uid!==uid)return;await db.collection('studentPhotos').doc(uid).set({photo});$('photoStatus').textContent='Foto tersimpan.';}catch(e){$('photoStatus').textContent='Gagal menyimpan foto: '+e.message;}};
-$('removePhoto').onclick=async()=>{if(!isStudent())return;try{await db.collection('studentPhotos').doc(currentUser.uid).delete();$('photoStatus').textContent='Foto dihapus.';}catch(e){$('photoStatus').textContent=e.message;}};
+$('myPhoto').onchange=async()=>{const uid=currentUser?.uid,f=$('myPhoto').files[0];if(!f||!isStudent())return;if(f.size>8*1024*1024){$('photoStatus').textContent="Foto maksimal 8 MB.";return;}try{const img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=URL.createObjectURL(f);});const c=document.createElement('canvas');c.width=240;c.height=320;const scale=Math.max(240/img.width,320/img.height);c.getContext('2d').drawImage(img,(240-img.width*scale)/2,(320-img.height*scale)/2,img.width*scale,img.height*scale);URL.revokeObjectURL(img.src);const photo=c.toDataURL('image/jpeg',.65);if(photo.length>120000)throw Error('Foto terlalu besar');if(currentUser?.uid!==uid)return;await db.collection('studentPhotos').doc(uid).set({photo});if(currentUser?.uid===uid){studentPhoto=photo;renderAvatar();$('photoStatus').textContent='Foto tersimpan.';}}catch(e){$('photoStatus').textContent='Gagal menyimpan foto: '+e.message;}};
+$('removePhoto').onclick=async()=>{if(!isStudent())return;try{const uid=currentUser.uid;await db.collection('studentPhotos').doc(uid).delete();if(currentUser?.uid===uid){studentPhoto=null;renderAvatar();$('photoStatus').textContent='Foto dihapus.';}}catch(e){$('photoStatus').textContent=e.message;}};
 function renderV23Admin(){renderRoster();const st=attendanceStats(attendanceForDate(today()));$('v23AdminNotice').textContent=`Hadir ${st.hadir} · Sakit ${st.sakit} · Izin ${st.izin} · Alpa ${st.alpa} · Belum tercatat ${Math.max(0,activeRoster().length-st.total)} · ${leaveRequests.filter(x=>x.status==='Menunggu').length} pengajuan menunggu`;const el=$('v23StudentSelect'),old=el.value;el.innerHTML=activeRoster().map(x=>`<option value="${esc(x.nis)}">${esc(x.name)}</option>`).join('');if([...el.options].some(x=>x.value===old))el.value=old}
 function renderV23Student(){const st=attendanceStats(attendanceForNis(profile?.nis));$('v23StudentNotice').textContent=`Kehadiran ${st.percentage}% (${st.hadir}/${st.total} hari) · ${leaveRequests.filter(x=>x.status==='Disetujui').length} pengajuan disetujui · ${leaveRequests.filter(x=>x.status==='Menunggu').length} menunggu`}
 function report(nis){const st=attendanceStats(attendanceForNis(nis));const rr=records.filter(x=>String(x.nis)===String(nis));const person=isAdmin()?activeRoster().find(x=>String(x.nis)===String(nis)):profile;return `<h2>Laporan individual</h2><p>${esc(person?.name)} · NIS ${esc(nis)} · ${esc(person?.kelas)}</p><p>Hadir ${st.hadir} | Sakit ${st.sakit} | Izin ${st.izin} | Alpa ${st.alpa} | ${st.percentage}%</p><h3>Akademik</h3>${rr.map(x=>`<h4>${esc(x.semester)} · ${fmt(rowAvg(x))}</h4><p>${Object.entries(x.scores||{}).map(([k,v])=>`${esc(subjectLabel(k))}: ${esc(v)}`).join(' · ')}</p>`).join('')}`}
@@ -1269,7 +1284,7 @@ $('v23Export').onclick=async()=>{if(!isAdmin())return;const uid=currentUser.uid;
 
 async function loadDocuments(){const uid=currentUser?.uid,nis=String(profile?.nis||''),el=$('studentDocsBody');el.textContent='Memuat dokumen…';try{const q=await db.collection('publishedReports').where('nis','==',nis).where('status','==','published').get({source:'server'});if(currentUser?.uid!==uid)return;el.replaceChildren();if(q.empty){el.textContent='Laporan belum dipublikasikan wali kelas.';return;}const b=document.createElement('button');b.className='btn primary';b.textContent='Unduh laporan PDF';el.append(b);b.onclick=async()=>{try{const snap=await db.collection('publishedReports').where('nis','==',nis).where('status','==','published').get({source:'server'});if(currentUser?.uid!==uid)return;if(snap.empty)throw Error('Laporan tidak tersedia');await PakKomPDF.report({...snap.docs[0].data(),label:subjectLabel});}catch(e){alert(e.message)}};}catch(e){if(currentUser?.uid===uid)el.textContent='Gagal memuat dokumen: '+e.message;}}
 $('publicationControl').onclick=async()=>{if(!isAdmin())return;const uid=currentUser.uid;try{const q=await db.collection('publishedReports').get();if(currentUser?.uid!==uid)return;dialog('<h3>Publikasi laporan</h3>'+ (q.docs.map((d,i)=>'<p>'+esc(d.data().person?.name||d.id)+' · '+esc(d.data().status)+' <button class="btn ghost" data-pub="'+i+'">'+(d.data().status==='published'?'Tarik':'Publikasikan ulang')+'</button></p>').join('')||'<p>Belum ada laporan. Buka profil siswa untuk menerbitkan.</p>'));$('v23Detail').querySelectorAll('[data-pub]').forEach(b=>b.onclick=async()=>{if(currentUser?.uid!==uid||!isAdmin())return;const d=q.docs[+b.dataset.pub];try{await d.ref.update({status:d.data().status==='published'?'withdrawn':'published'});$('v23Dialog').close();$('publicationControl').click()}catch(e){alert(e.message)}})}catch(e){alert(e.message)}};
-const awardsUI=window.installPakKomAwards({$,esc,semesterRank,subjectLabel,today,isAdmin,activeRoster,finalAttendanceRows,state:()=>({profile,currentUser,db,records})});
+const awardsUI=window.installPakKomAwards({$,esc,semesterRank,subjectLabel,today,isAdmin,activeRoster,finalAttendanceRows,getStudentAwards,state:()=>({profile,currentUser,db,records})});
 
 // Kalender sekolah: shared private application scope.
 const SC_TYPES={active:'Masuk sekolah',holiday:'Libur',leave:'Cuti bersama'};
