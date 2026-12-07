@@ -287,3 +287,6 @@ Eight category palettes, larger adaptive typography, centered metric, single sig
 
 ## V23.9.2
 Compact attendance, explicit delete mode, document identity and selectable document dates. Existing published snapshots remain unchanged.
+
+## V23.9.3 Academic Insights
+Grafik siswa berlabel nilai, warna per segmen, ringkasan lokal, Personal Best dan Learning Focus. Nilai kosong tidak dianggap nol. Grafik PDF menggunakan warna per segmen. Tidak ada perubahan Rules atau akses Firebase.
