@@ -299,3 +299,6 @@ Remove manual award refresh and unpublished report shortcut for all students. He
 
 ## V23.9.6
 Deploy updated Firestore rules before updating web files. Celebration state is private per UID; existing published awards are celebrated on first login. Awards sync at login, not push.
+
+## V23.9.7 — Achievement Identity Edition
+Persistent earned title above student greeting; nine titles mapped to existing theme palettes. Multiple titles selectable; same-color title preference stored locally per account. Firebase rules unchanged. Existing Purple Rise mapping for attendance improvement retained.
