@@ -296,3 +296,6 @@ Student navigation: Beranda, Akademik, Kehadiran; profile via header avatar. Aut
 
 ## V23.9.5 Clean Dashboard
 Remove manual award refresh and unpublished report shortcut for all students. Helper daily notes on Home only; attendance summary on Attendance. Published report card shown only for published own reports. Rules unchanged.
+
+## V23.9.6
+Deploy updated Firestore rules before updating web files. Celebration state is private per UID; existing published awards are celebrated on first login. Awards sync at login, not push.
