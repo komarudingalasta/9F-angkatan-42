@@ -302,3 +302,7 @@ Deploy updated Firestore rules before updating web files. Celebration state is p
 
 ## V23.9.7 — Achievement Identity Edition
 Persistent earned title above student greeting; nine titles mapped to existing theme palettes. Multiple titles selectable; same-color title preference stored locally per account. Firebase rules unchanged. Existing Purple Rise mapping for attendance improvement retained.
+
+
+### V23.10 — Low Read (phase 1)
+Student attendance listener scoped to today; own attendance cached per tab for 15 minutes, cleared on account switch. Imports refresh affected dates only. Historical changes on other devices may require cache expiry and reload. No rules changes. Full version-marker sync not implemented.
