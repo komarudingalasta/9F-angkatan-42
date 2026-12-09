@@ -1,0 +1,3 @@
+# V24.0 Hybrid Foundation
+
+Production remains V23.10 Firestore. Neon foundation schema applied in Singapore. No student data copied. Never expose database credentials in frontend. Next: deploy server-side API verifying Firebase ID tokens and checking active account/role from database; provision restricted database role; migrate accounts and attendance with reconciliation and a write freeze or change capture before cutover. No dual writes until tested. Preserve source IDs and raw payload for reconciliation. RTDB signals and IndexedDB remain planned. Do not serve student data until authorization tests pass.
