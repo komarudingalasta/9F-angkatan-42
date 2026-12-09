@@ -8,6 +8,10 @@
       "destination": "/api/gateway"
     },
     {
+      "source": "/api/ready",
+      "destination": "/api/gateway"
+    },
+    {
       "source": "/api/v1/:path*",
       "destination": "/api/gateway"
     }
