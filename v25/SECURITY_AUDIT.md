@@ -18,3 +18,9 @@
 | Medium | Long-lived IndexedDB may retain private attendance until logout, identity change or browser storage removal | Use authenticated device policy and test shared-device logout. No teacher or classroom data in that cache |
 | Low | Legacy document snapshots are trusted admin inputs and may carry long/reformatted text | Browser CSP and size caps apply. Exercise length, attachment, and actual device print cases in UAT |
 | Low | Live Auth SDK service settings can change independently of repo | Recheck trusted domains, disabled signup, password reset revocation, and patch status at release sign-off |
+
+## RC2 live evidence
+
+- The owner authorized the password reset of `pakkom_v25_runtime` on Neon development only. The Vercel project received sensitive environment values through the connector, and no password value is part of the repository. Pool TLS verification remained enabled. The runtime connected as `pakkom_v25_runtime` to `pakkom_analytics` on PostgreSQL 18.7.
+- Live RC2 transport smoke passed positive frontend/health/readiness checks and denied no-cookie access, a malformed managed cookie, cross-origin mutation, unknown email, and unknown NIS. The managed public OpenAPI is reachable and exposes the expected administrative password and revocation endpoints, plus self-service change and reset. No username sign-in endpoint was advertised.
+- Neon signup and localhost remain disabled; session revocation after email reset remains enabled. The branch had zero application accounts when inspected. Signed-in privilege isolation and reset/session-revocation effectiveness on live fixtures are still pending. Local award ownership and snapshots were exercised for all eight categories.

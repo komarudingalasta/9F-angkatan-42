@@ -233,3 +233,34 @@ test('all eight award categories preserve published snapshots, ownership, and dr
   await save(admin, 'award.delete', '', awards.map(award => award.id));
   assert.deepEqual(await list('awards', admin), []);
 });
+
+test('synthetic live seed pins four verified mappings and rolls back invalid collisions', async () => {
+  const { fixtureInput, seed } = await import('../scripts/seed-live-fixtures.mjs');
+  const syntheticUuid = index => 'cc200000-0000-4000-8000-' + String(index).padStart(12, '0');
+  const manifest = {
+    admin: { uuid: syntheticUuid(0) },
+    students: Array.from({ length: 4 }, (_, index) => ({
+      uuid: syntheticUuid(index + 1), email: 'learner-' + index + '@fixture.school.edu',
+      emailVerified: true, verifiedAt: '2026-01-01T00:00:00Z'
+    }))
+  };
+  const fixtures = fixtureInput(manifest);
+  assert.throws(() => fixtureInput({ ...manifest, students: manifest.students.map(student => ({ ...student, emailVerified: false })) }),
+    /verified/);
+  await db.exec('RESET ROLE');
+  try {
+    await seed(db, fixtures);
+    await seed(db, fixtures);
+    const { rows: [count] } = await db.query(`SELECT count(*)::int AS pupils,
+      count(*) FILTER (WHERE active)::int AS active
+      FROM pakkom_v25.accounts WHERE nis LIKE '990025%'`);
+    assert.deepEqual(count, { pupils: 4, active: 3 });
+    const changed = fixtureInput({ ...manifest, students: manifest.students.map((student, index) =>
+      index === 3 ? { ...student, uuid: syntheticUuid(10) } : student) });
+    await assert.rejects(seed(db, changed), /account collision/);
+    assert.equal((await db.query('SELECT count(*)::int AS count FROM pakkom_v25.accounts WHERE auth_id=$1',
+      [syntheticUuid(10)])).rows[0].count, 0);
+  } finally {
+    await db.exec('SET ROLE pakkom_v25_runtime');
+  }
+});

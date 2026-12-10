@@ -13,3 +13,5 @@ Run the tests with `cd v25/api && npm test`. To stage real exports for an author
 ## RC2 native PostgreSQL 18.7
 
 A separate process used a private Unix socket and no TCP listener. Native import resumed after 100 committed receipts; repeat import, a custom `pg_dump`, and single-transaction `pg_restore` to a second database all reconciled **411 source records** and **485 rows** without discrepancies. The restore also preserved the runtime's denial of direct student updates and permission to execute the designated attendance function. Temporary clusters were deleted after the run. Firebase backup/attachment restore with an approved export remains pending.
+
+The final timed synthetic backup was 135,227 bytes, SHA-256 `2227dbcdda9ce0bfcbe618e1ba34d61f1111e47274f0c06803a54f700a708232`. Import/resume/reconciliation and repeat import took 1,278 ms, dump 141 ms and restore 490 ms while other local QA ran.

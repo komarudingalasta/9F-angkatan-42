@@ -5,13 +5,18 @@ import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import { createRequire } from 'node:module';
 import { validJpeg } from '../lib/uploads.mjs';
-import { chromium } from 'playwright-core';
+import { chromium, firefox, webkit } from 'playwright-core';
 
 const require = createRequire(import.meta.url);
 const xlsx = require('xlsx');
 const config = require('../vercel.json');
 const staticHeaders = Object.fromEntries(config.headers[0].headers.map(({ key, value }) => [key, value]));
-const executablePath = process.env.CHROMIUM_PATH || '/usr/bin/chromium';
+const browsers = { chromium, firefox, webkit };
+const engine = process.env.PAKKOM_BROWSER || 'chromium';
+const browserType = browsers[engine];
+assert.ok(browserType, 'Unexpected PAKKOM_BROWSER');
+const executablePath = engine === 'chromium'
+  ? process.env.CHROMIUM_PATH || '/usr/bin/chromium' : browserType.executablePath();
 const student = {
   uid: '00000000-0000-4000-8000-000000000001',
   nis: '01', name: 'Siswa Sintetis', kelas: '9A', role: 'student'
@@ -29,10 +34,10 @@ const contentTypes = {
   svg: 'image/svg+xml', webmanifest: 'application/manifest+json'
 };
 
-test('Chromium synthetic regression for login, refresh, private cache, and mobile navigation',
+test(engine + ' synthetic regression for login, refresh, private cache, and mobile navigation',
   { skip: !existsSync(executablePath), timeout: 45000 }, async t => {
     execFileSync(process.execPath, ['frontend/build.mjs']);
-    const browser = await chromium.launch({ executablePath, args: ['--disable-dev-shm-usage'] });
+    const browser = await browserType.launch(engine === 'chromium' ? { executablePath, args: ['--disable-dev-shm-usage'] } : {});
     t.after(() => browser.close());
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     let score = 80;

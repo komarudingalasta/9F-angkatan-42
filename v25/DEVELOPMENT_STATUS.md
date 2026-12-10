@@ -48,3 +48,5 @@ This checkpoint supersedes the previous test totals and status above. Synthetic 
 ## V25.0 RC2 — live infrastructure verified, managed identity pending
 
 The development project is deployed in Singapore at [pakkom-student-analytics-v25.vercel.app](https://pakkom-student-analytics-v25.vercel.app). Transport smoke passed through HTTPS with the pooled runtime role and the exact dev origin. No signed-in fixture was available. New evidence includes dual-context Chromium synchronization, publication lifecycle for eight award categories, and native PostgreSQL backup/restore. The gate remains [NO-GO](MIGRATION_READINESS.md). See [external handoff](EXTERNAL_ACTIONS.md) and [physical UAT](UAT.md).
+
+RC2 evidence totals are 33 default tests and two additional browser-engine passes. Current status is 12 PASS, 1 FAIL, 6 BLOCKED and 9 NOT VERIFIED. The owner will supply managed operator access and synthetic inboxes. The dev-pinned fixture seeder and smoke options for password changes and email reset are documented in the external handoff.

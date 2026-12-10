@@ -74,6 +74,31 @@ for (const role of ['admin', 'student']) {
       assert.ok(otherCookie && otherCookie !== cookie, 'Managed Auth did not issue a separate session');
       await checkStatus('/api/v1/session', 200, { cookie, method: 'POST', body: { action: 'revoke-others' } });
       await checkStatus('/api/v1/me', 401, { cookie: otherCookie });
+      const life = env.PAKKOM_SMOKE_PASSWORD_FLOW;
+      if (life) {
+        const next = env.PAKKOM_SMOKE_STUDENT_NEXT_PASSWORD;
+        assert.ok(next && next.length >= 12 && next !== password, 'A distinct synthetic replacement password is required');
+        if (life === 'change') {
+          await checkStatus('/api/v1/session', 200, { cookie, method: 'POST', body: {
+            action: 'change-password', currentPassword: password, newPassword: next
+          } });
+        } else if (life === 'email-reset') {
+          assert.ok(env.PAKKOM_SMOKE_RESET_TOKEN, 'A fresh token from the verified synthetic mailbox is required');
+          await checkStatus('/api/v1/session', 200, { method: 'POST', body: {
+            action: 'reset', token: env.PAKKOM_SMOKE_RESET_TOKEN, password: next
+          } });
+          await checkStatus('/api/v1/me', 401, { cookie });
+        } else {
+          throw new Error('Unknown synthetic password lifecycle');
+        }
+        await checkStatus('/api/v1/session', 401, loginRequest(identifier, password));
+        const replaced = await checkStatus('/api/v1/session', 200, loginRequest(identifier, next));
+        const finalCookie = replaced.headers.getSetCookie()
+          .find(value => value.startsWith('__Secure-neon-auth.session_token='))?.split(';', 1)[0];
+        assert.ok(finalCookie, 'Missing replacement session');
+        await checkStatus('/api/v1/session', 200, { method: 'DELETE', cookie: finalCookie });
+      }
+
     }
   } finally {
     await checkStatus('/api/v1/session', 200, { method: 'DELETE', cookie });

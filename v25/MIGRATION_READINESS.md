@@ -28,7 +28,7 @@
 | 14 | PDF and documents render | PASS | Representative report and eight A4 award categories in Chromium |
 | 15 | Publication safely scoped | PASS | Eight award categories and report tested with real SQL and scoped API handlers in local PostgreSQL WASM, including draft, publish, withdrawal, delete, and immutable snapshots. Auth transport was mocked |
 | 16 | Cache and multi-device synchronization | NOT VERIFIED | Two Chromium contexts refresh grades, historical attendance version and withdrawn reports after reconnect against synthetic API. Live devices pending |
-| 17 | Browser automation passes | PASS | Eight widths, Chromium fixture |
+| 17 | Browser automation passes | PASS | Eight widths with Chromium, Firefox and WebKit synthetic scenarios |
 | 18 | Required physical devices | BLOCKED | iOS Safari, Android and desktop print UAT |
 | 19 | Isolated Vercel development deployment works | PASS | `pakkom-student-analytics-v25` reached READY in `sin1`, frontend HTTP 200. Only development project was deployed |
 | 20 | Actual health/readiness | PASS | Frontend 200, health 200, readiness 200, no-cookie me 401, foreign-origin mutation 403. Unknown NIS and unknown email each returned 401 |
