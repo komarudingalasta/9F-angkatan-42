@@ -1,0 +1,4 @@
+migration/private/
+*.firestore-export.json
+*.identity-manifest.json
+*.attachment-manifest.json
