@@ -40,7 +40,18 @@ export function managedAuth(req, res) {
       }
     })
   });
-  return { sdk, origin, clear, commit: () => { if (seen.length) res.setHeader('Set-Cookie', [...seen]); }, hasCookie: Boolean(parseCookieValue(cookies, NEON_AUTH_SESSION_COOKIE_NAME)) };
+  async function emailVerification(email, otp) {
+    const path = otp ? 'verify-email' : 'send-verification-otp';
+    const response = await fetch(`${baseUrl}/email-otp/${path}`, {
+      method: 'POST', redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(15000),
+      headers: { Origin: origin, 'Content-Type': 'application/json' },
+      body: JSON.stringify(otp ? { email, otp } : { email, type: 'email-verification' })
+    });
+    // This route verifies the address only. No upstream auth cookie or response body reaches the browser.
+    await response.body?.cancel();
+    return response.ok ? {} : { error: { status: response.status } };
+  }
+  return { sdk, origin, clear, emailVerification, commit: () => { if (seen.length) res.setHeader('Set-Cookie', [...seen]); }, hasCookie: Boolean(parseCookieValue(cookies, NEON_AUTH_SESSION_COOKIE_NAME)) };
 }
 
 export async function takeRateLimit(db, res, kind, key, maxHits = 180) {

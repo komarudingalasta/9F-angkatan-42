@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Verifikasi email · PakKom V25</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/verify-email.js"></script>
+</head>
+<body>
+  <main class="login-screen">
+    <form id="verification" class="login-card">
+      <h1>Verifikasi email</h1>
+      <label>Email akun <input type="email" name="email" autocomplete="email" maxlength="254" required></label>
+      <label>Kode dari Neon Auth <input type="text" name="otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+      <div>
+        <button type="submit" class="btn primary">Verifikasi</button>
+        <button type="button" id="resend" class="btn">Kirim kode baru</button>
+      </div>
+      <p id="status" role="status"></p>
+      <a href="/">Kembali ke halaman masuk</a>
+    </form>
+  </main>
+</body>
+</html>

@@ -7,7 +7,7 @@ for (const file of ['style.css', 'calendar.css', 'manifest.webmanifest', 'icon.s
   'pdf-engine.js', 'progress-report.js', 'awards.js', 'template-upload-pakkom-student-analytics.xlsx']) {
   await cp(new URL(file, root), new URL(file, output));
 }
-for (const file of ['adapter.js', 'cache.js', 'reset.html', 'reset.js', 'v25.css', 'settings.js']) {
+for (const file of ['adapter.js', 'cache.js', 'reset.html', 'reset.js', 'verify-email.html', 'verify-email.js', 'v25.css', 'settings.js']) {
   await cp(new URL(file, import.meta.url), new URL(file, output));
 }
 

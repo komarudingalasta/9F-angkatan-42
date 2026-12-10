@@ -63,6 +63,26 @@ export function sessionRoute(db, createAuth = managedAuth, rate = takeRateLimit)
       auth.commit();
       return res.status(200).json({ signedIn: true });
     }
+    if (input.action === 'send-email-verification' || input.action === 'verify-email') {
+      const verify = input.action === 'verify-email';
+      rejectUnknown(input, verify ? ['action', 'email', 'otp'] : ['action', 'email']);
+      if (!validEmail(input.email) || (verify && (typeof input.otp !== 'string' || !/^\d{6}$/.test(input.otp)))) {
+        throw new HttpError(400, 'Email atau kode tidak valid');
+      }
+      const email = input.email.toLowerCase();
+      await rate(db(), res, 'auth', 'verify-ip:' + clientIp(req), 30);
+      await rate(db(), res, 'auth', (verify ? 'verify-code:' : 'verify-send:') + email, verify ? 8 : 3);
+      const result = await auth.emailVerification(email, verify ? input.otp : undefined);
+      if (verify) {
+        if (result.error && result.error.status < 500 && result.error.status !== 429) {
+          throw new HttpError(400, 'Kode salah atau kedaluwarsa');
+        }
+        authResult(result);
+        return res.status(200).json({ verified: true });
+      }
+      if (result.error?.status >= 500 || result.error?.status === 429) authResult(result);
+      return res.status(202).json({ accepted: true });
+    }
     if (input.action === 'reset') {
       rejectUnknown(input, ['action', 'token', 'password']);
       if (typeof input.token !== 'string' || input.token.length < 8 || input.token.length > 512

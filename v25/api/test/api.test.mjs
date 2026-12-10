@@ -204,3 +204,89 @@ test('managed operator reset confirms school account role and revokes sessions o
   assert.equal((await changeManagedIdentity(sdk, operation, 'school.example')).status, 'reset-and-revoked');
   assert.deepEqual(calls, ['revoke', 'change', 'revoke']);
 });
+
+test('managed inspect proves admin authorization with a verified provider session and exact identity', async () => {
+  const { operateDevelopmentIdentity } = await import('../scripts/managed-operator.mjs');
+  const operator = { id: uid, email: 'operator@school.example', role: 'admin', emailVerified: true };
+  const calls = [];
+  const client = {
+    async verifyEmail({ email, otp }) { calls.push(['verify', email, otp.length]); return { data: { success: true } }; },
+    async signIn() { calls.push(['login']); return { data: { user: operator } }; },
+    async session() { return { data: { user: operator, session: { userId: uid } } }; },
+    admin: { async listUsers({ query }) {
+      calls.push(['managed-list', query.filterValue]);
+      return { data: { users: query.filterValue === operator.email ? [operator] : [] } };
+    } }
+  };
+  const input = { action: 'inspect', operatorId: uid, operatorEmail: operator.email,
+    verificationCode: '123456', operatorPassword: 'synthetic-private-password', emails: ['missing@school.example'] };
+  assert.deepEqual(await operateDevelopmentIdentity(client, input), { action: 'inspect',
+    operator: { id: uid, managedAdmin: true, emailVerified: true },
+    users: [{ email: 'missing@school.example', exists: false }] });
+  assert.deepEqual(calls, [['verify', operator.email, 6], ['login'],
+    ['managed-list', operator.email], ['managed-list', 'missing@school.example']]);
+  operator.emailVerified = false;
+  await assert.rejects(operateDevelopmentIdentity(client, { ...input, verificationCode: '' }), /unverified-managed-admin-session/);
+  operator.emailVerified = true;
+  client.admin.listUsers = async () => ({ error: { status: 403 } });
+  await assert.rejects(operateDevelopmentIdentity(client, { ...input, verificationCode: '' }), /verify-account-failed:403/);
+});
+
+test('managed development client keeps the session cookie in memory and validates with uncached lookup', async () => {
+  const { developmentClient, developmentOrigin, developmentAuth } = await import('../scripts/managed-development-client.mjs');
+  const providerCookie = '__Secure-neon-auth.session_token=synthetic-private';
+  const calls = [];
+  const client = developmentClient(async (url, request) => {
+    calls.push({ path: url.pathname, query: url.searchParams, headers: request.headers });
+    assert.ok(url.href.startsWith(developmentAuth + '/'));
+    assert.equal(request.redirect, 'error');
+    return Response.json({ ok: true }, { headers: url.pathname.endsWith('/sign-in/email')
+      ? { 'set-cookie': providerCookie + '; Secure; HttpOnly' } : {} });
+  });
+  await client.signIn({ email: 'fixture@school.example', password: 'synthetic' });
+  await client.session();
+  await client.logout();
+  await client.session();
+  assert.equal(calls[0].headers.Origin, developmentOrigin);
+  assert.equal(calls[0].headers.Cookie, undefined);
+  assert.equal(calls[1].query.get('disableCookieCache'), 'true');
+  assert.equal(calls[1].headers.Cookie, providerCookie);
+  assert.equal(calls[3].headers.Cookie, undefined);
+});
+
+test('managed create rejects an existing identity rather than issuing a second create', async () => {
+  const { changeManagedIdentity } = await import('../scripts/managed-operator.mjs');
+  const email = 'existing@school.example';
+  const sdk = { admin: {
+    listUsers: async () => ({ data: { users: [{ id: uid, email, role: 'user' }] } }),
+    createUser: () => assert.fail('duplicate managed create attempted')
+  } };
+  await assert.rejects(changeManagedIdentity(sdk, {
+    action: 'create-student', email, name: 'Synthetic', password: 'synthetic-temporary'
+  }, 'school.example'), /managed-user-already-exists/);
+});
+
+test('email OTP verification validates format, rate-limits, and never issues a session', async () => {
+  const requests = [];
+  const rateKeys = [];
+  let error;
+  const handler = sessionRoute(() => mockDb(), () => ({
+    commit() { assert.fail('verification must not issue a session'); },
+    async emailVerification(email, otp) {
+      requests.push({ email, otp });
+      return error ? { error: { status: error, detail: 'private-upstream-response' } } : {};
+    }
+  }), async (_db, _res, _kind, key) => { rateKeys.push(key); });
+  const form = (action, otp) => invoke(handler, { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: { action, email: 'Fixture@school.example', ...(otp ? { otp } : {}) } });
+  assert.equal((await form('verify-email', 'alphabet')).status, 400);
+  assert.equal(requests.length, 0);
+  const success = await form('verify-email', '012345');
+  assert.deepEqual(success.body, { verified: true });
+  assert.equal(success.headers['Set-Cookie'], undefined);
+  assert.deepEqual(requests[0], { email: 'fixture@school.example', otp: '012345' });
+  assert.ok(rateKeys.includes('verify-code:fixture@school.example'));
+  error = 400;
+  assert.deepEqual((await form('verify-email', '999999')).body, { error: 'Kode salah atau kedaluwarsa' });
+  assert.deepEqual((await form('send-email-verification')).body, { accepted: true });
+});

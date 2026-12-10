@@ -30,10 +30,30 @@ export function fixtureInput(manifest) {
   return { admin: admin.uuid.toLowerCase(), roster };
 }
 
-export async function seed(client, fixture) {
+async function confirmManagedFixture(client, fixture) {
+  const ids = [fixture.admin, ...fixture.roster.map(student => student.uuid)];
+  const { rows } = await client.query(`
+    SELECT u.id, lower(u.email) AS email, u.role, u."emailVerified" AS verified,
+      EXISTS (SELECT FROM neon_auth.account a WHERE a."userId" = u.id
+        AND a."providerId" = 'credential' AND a.password IS NOT NULL) AS password_set
+    FROM neon_auth."user" u WHERE u.id = ANY($1::uuid[])
+  `, [ids]);
+  const managed = new Map(rows.map(row => [row.id, row]));
+  const admin = managed.get(fixture.admin);
+  if (!admin?.verified || !admin.password_set || admin.role !== 'user') throw new Error('Invalid managed app-admin fixture');
+  for (const student of fixture.roster) {
+    const identity = managed.get(student.uuid);
+    if (!identity?.verified || !identity.password_set || identity.role !== 'user' || identity.email !== student.email) {
+      throw new Error('Managed pupil identity verification mismatch');
+    }
+  }
+}
+
+export async function seed(client, fixture, { verifyManaged = false } = {}) {
   await client.query('BEGIN');
   try {
     await client.query('SELECT pg_advisory_xact_lock(250525)');
+    if (verifyManaged) await confirmManagedFixture(client, fixture);
     for (const [index, id] of classes.entries()) {
       const name = 'RC2 Synthetic Class ' + (index + 1);
       await client.query('INSERT INTO pakkom_v25.classes(id,name) VALUES ($1,$2) ON CONFLICT DO NOTHING', [id, name]);
@@ -90,7 +110,7 @@ if (process.argv[1] && import.meta.url === new URL(process.argv[1], 'file:').hre
     client = new pg.Client({ connectionString: url.href, ssl: { rejectUnauthorized: true },
       connectionTimeoutMillis: 5000 });
     await client.connect();
-    await seed(client, fixture);
+    await seed(client, fixture, { verifyManaged: true });
     console.log(JSON.stringify({ branch: 'v25-development', classes: 2, admin: 1, pupils: 4, inactive: 1, dailyDuty: 1 }));
   } catch {
     console.error('Synthetic fixture seed failed. Verify the branch, managed identities, collision checks, and operator access.');
