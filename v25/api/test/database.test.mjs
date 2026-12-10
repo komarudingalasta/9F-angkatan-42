@@ -279,3 +279,33 @@ test('synthetic live seed pins four verified mappings and rolls back invalid col
     await db.exec('SET ROLE pakkom_v25_runtime');
   }
 });
+
+test('app admin mapping blocks unverified identities and managed operators, and is idempotent', async () => {
+  const fixture = '00000000-0000-4000-8000-000000000099';
+  const statement = await readFile(new URL('../../operations/map-dev-app-admin.sql', import.meta.url), 'utf8');
+  const local = new PGlite();
+  try {
+    await local.exec(`
+      CREATE SCHEMA neon_auth;
+      CREATE TABLE neon_auth."user" (id uuid, email text, role text, "emailVerified" boolean);
+      CREATE TABLE neon_auth.account ("userId" uuid, "providerId" text, password text);
+      CREATE SCHEMA pakkom_v25;
+      CREATE TABLE pakkom_v25.accounts (auth_id uuid PRIMARY KEY, role text, active boolean, nis text);
+    `);
+    const email = 'fixture@example.invalid';
+    await local.query(`INSERT INTO neon_auth."user" VALUES ($1, $2, 'user', false)`, [fixture, email]);
+    await local.query(`INSERT INTO neon_auth.account VALUES ($1, 'credential', 'synthetic-placeholder')`, [fixture]);
+    const { rows: [{ name }] } = await local.query('SELECT current_database() AS name');
+    const localStatement = statement.replace("current_database() = 'pakkom_analytics'", 'current_database() = $3::text');
+    const map = async () => (await local.query(localStatement, [fixture, email, name])).rows[0].status;
+    assert.equal(await map(), 'blocked');
+    await local.query(`UPDATE neon_auth."user" SET "emailVerified" = true, role = 'admin'`);
+    assert.equal(await map(), 'blocked');
+    await local.query(`UPDATE neon_auth."user" SET role = 'user'`);
+    assert.equal((await local.query(statement, [fixture, email])).rows[0].status, 'blocked');
+    assert.equal(await map(), 'mapped');
+    assert.equal(await map(), 'already_mapped');
+  } finally {
+    await local.close();
+  }
+});

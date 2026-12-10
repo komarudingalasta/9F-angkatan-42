@@ -30,7 +30,9 @@ html = html.replace(' oncancel="event.preventDefault()"', '').replace(/^<script 
   .replace('https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js', '/chart.umd.js')
   .replace('<script src="app.js?v=23.10"></script>',
     '<script src="cache.js?v=25"></script>\n<script src="adapter.js?v=25"></script>\n<script src="app.js?v=25"></script>\n<script src="settings.js?v=25"></script>')
-  .replace('Email admin atau NIS', 'Email atau NIS').replace('Lupa password admin?', 'Lupa password?')
+  .replace('Email admin atau NIS', 'Email atau NIS')
+  .replace(/(<button class="link-btn" id="forgotPasswordBtn" type="button">)Lupa password admin\?<\/button>/,
+    '$1Lupa password?</button>\n<a class="link-btn" href="/verify-email.html">Verifikasi Email</a>')
   .replace('Tambahkan satu siswa tanpa upload Excel. Akun login, profil siswa, dan roster kehadiran dibuat otomatis.',
     'Simpan data siswa menggunakan ID kelas. Akun masuk disiapkan melalui Neon Auth.')
   .replace(/<label>Password Awal[\s\S]*?<\/label>/, '')

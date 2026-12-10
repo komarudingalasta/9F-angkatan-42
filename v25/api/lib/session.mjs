@@ -71,16 +71,17 @@ export function sessionRoute(db, createAuth = managedAuth, rate = takeRateLimit)
       }
       const email = input.email.toLowerCase();
       await rate(db(), res, 'auth', 'verify-ip:' + clientIp(req), 30);
-      await rate(db(), res, 'auth', (verify ? 'verify-code:' : 'verify-send:') + email, verify ? 8 : 3);
-      const result = await auth.emailVerification(email, verify ? input.otp : undefined);
+      await rate(db(), res, 'auth', (verify ? 'verify-code:' : 'verify-send:') + email, verify ? 8 : 1);
       if (verify) {
+        const result = await auth.emailVerification(email, input.otp);
         if (result.error && result.error.status < 500 && result.error.status !== 429) {
           throw new HttpError(400, 'Kode salah atau kedaluwarsa');
         }
         authResult(result);
         return res.status(200).json({ verified: true });
       }
-      if (result.error?.status >= 500 || result.error?.status === 429) authResult(result);
+      // Keep the public send response identical for missing accounts and provider failures.
+      await auth.emailVerification(email).catch(() => {});
       return res.status(202).json({ accepted: true });
     }
     if (input.action === 'reset') {

@@ -68,7 +68,12 @@ test(engine + ' synthetic regression for login, refresh, private cache, and mobi
       if (name === 'session') {
         const method = route.request().method();
         if (method === 'POST') {
-          const { identifier } = route.request().postDataJSON();
+          const { identifier, action, otp } = route.request().postDataJSON();
+          if (action === 'send-email-verification') return route.fulfill({ status: 202, json: { accepted: true } });
+          if (action === 'verify-email') {
+            return otp === '123456' ? route.fulfill({ json: { verified: true } })
+              : route.fulfill({ status: 400, json: { error: 'Kode salah atau kedaluwarsa' } });
+          }
           session = accounts[identifier];
           return route.fulfill({ json: { signedIn: true } });
         }
@@ -135,6 +140,18 @@ test(engine + ' synthetic regression for login, refresh, private cache, and mobi
     }
 
     await page.goto('https://pakkom.test/');
+    await page.getByRole('link', { name: 'Verifikasi Email' }).click();
+    await page.getByLabel('Email akun').fill('synthetic@example.com');
+    await page.getByRole('button', { name: 'Kirim kode OTP' }).click();
+    await page.getByText('Jika akun terdaftar, periksa inbox untuk kode terbaru.').waitFor();
+    assert.equal(await page.locator('#resend').isDisabled(), true);
+    await page.reload();
+    assert.equal(await page.locator('#resend').isDisabled(), true);
+    await page.getByLabel('Email akun').fill('synthetic@example.com');
+    await page.getByLabel('Kode dari Neon Auth').fill('123456');
+    await page.getByRole('button', { name: 'Verifikasi', exact: true }).click();
+    await page.getByText('Email terverifikasi. Kembali ke halaman masuk untuk login.').waitFor();
+    await page.getByRole('link', { name: 'Kembali ke halaman masuk' }).click();
     await login('01');
     await page.locator('#studentHomePage:not(.hidden)').waitFor();
     assert.match(await page.locator('#homeGreeting').textContent(), /Siswa/);

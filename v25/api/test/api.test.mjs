@@ -276,7 +276,7 @@ test('email OTP verification validates format, rate-limits, and never issues a s
       requests.push({ email, otp });
       return error ? { error: { status: error, detail: 'private-upstream-response' } } : {};
     }
-  }), async (_db, _res, _kind, key) => { rateKeys.push(key); });
+  }), async (_db, _res, _kind, key, limit) => { rateKeys.push({ key, limit }); });
   const form = (action, otp) => invoke(handler, { method: 'POST', headers: { 'content-type': 'application/json' },
     body: { action, email: 'Fixture@school.example', ...(otp ? { otp } : {}) } });
   assert.equal((await form('verify-email', 'alphabet')).status, 400);
@@ -285,8 +285,14 @@ test('email OTP verification validates format, rate-limits, and never issues a s
   assert.deepEqual(success.body, { verified: true });
   assert.equal(success.headers['Set-Cookie'], undefined);
   assert.deepEqual(requests[0], { email: 'fixture@school.example', otp: '012345' });
-  assert.ok(rateKeys.includes('verify-code:fixture@school.example'));
+  assert.deepEqual(rateKeys.at(-1), { key: 'verify-code:fixture@school.example', limit: 8 });
   error = 400;
   assert.deepEqual((await form('verify-email', '999999')).body, { error: 'Kode salah atau kedaluwarsa' });
-  assert.deepEqual((await form('send-email-verification')).body, { accepted: true });
+  for (const status of [undefined, 400, 404, 429, 503]) {
+    error = status;
+    const sent = await form('send-email-verification');
+    assert.equal(sent.status, 202);
+    assert.deepEqual(sent.body, { accepted: true });
+  }
+  assert.deepEqual(rateKeys.at(-1), { key: 'verify-send:fixture@school.example', limit: 1 });
 });

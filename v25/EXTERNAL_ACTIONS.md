@@ -56,3 +56,9 @@ The development inventory found the managed operator and the existing `walasv25`
 Gmail aliases used here are solely synthetic fixtures. For a school rollout, prefer reachable school-managed addresses and separately authorized managed operators. Verified identity and supervised recovery remain mandatory gates.
 
 For an interactive local terminal instead of a secret manager, the operator CLI also accepts `create-student <operator-email> <operator-uuid> <synthetic-email> "<fixture-name>"` or `reset-student <operator-email> <operator-uuid> <synthetic-email> <existing-managed-uuid>`. Use the same development origin confirmation and set `PAKKOM_APPROVED_SCHOOL_DOMAIN`. The CLI asks for both passwords without echo. Use a different generated password for each fixture. Treat the live role and inbox tests as separate evidence from CLI mock tests.
+
+### Application-admin login handoff
+
+Open the V25 Development login page and choose **Verifikasi Email**. Send an OTP to the existing application-admin mailbox and enter the six-digit code on that page. Reuse the password already set. Resend has a 60-second browser countdown, and the API admits one resend per email per server minute. An accepted resend response does not confirm an account exists or that the message was delivered.
+
+After verification, run [the operator mapping statement](operations/map-dev-app-admin.sql) through Neon on project `sweet-feather-34263959`, branch `br-hidden-frog-bi6hdj7t`, database `pakkom_analytics` only. Bind the already approved **walas UUID** and its exact email. Use the managed `user` identity for the application admin and leave the managed `admin` operator separate. `mapped` or `already_mapped` permits a live login test; `blocked` requires reviewing provider verification or an existing application mapping. No managed auth table is modified.

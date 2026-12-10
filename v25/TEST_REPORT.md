@@ -24,3 +24,7 @@ Development Vercel transport smoke returned frontend/health/readiness 200, unaut
 ### Live authentication continuation
 
 The updated automated suite passed 37 tests, zero failures and zero skipped. Production build and npm dependency audit passed. Live V25 dev transport smoke returned frontend/health/readiness and the verification page HTTP 200, no-cookie profile HTTP 401, foreign-origin mutation HTTP 403, invalid synthetic verification code HTTP 400, and anonymous managed admin list HTTP 401. The owner received the official code and completed the password reset; the resulting credential was confirmed through a scoped read-only Neon catalog query. These checks do not exercise a successful managed admin session or an authenticated student login.
+
+### Login verification entry point
+
+The current suite passed 38 tests with zero failures or skips. The Chromium scenario now opens email verification from login, confirms resend is disabled across a refresh, verifies a six-digit fixture code, and returns to login. API tests cover uniform resend responses across managed provider statuses and the per-email server limit. PostgreSQL fixtures verify that application-admin mapping rejects unverified identities, rejects a managed operator, and is idempotent for an eligible application admin. Production build and npm dependency audit passed.
