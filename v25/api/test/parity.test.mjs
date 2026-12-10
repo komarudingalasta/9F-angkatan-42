@@ -103,3 +103,57 @@ test('all awards preserve V23 ranking on the same academic and recorded-day fixt
   assert.deepEqual(rank(current, 'perfect').map(row => row.nis), ['01']);
   assert.deepEqual(rank(current, 'attendanceImprovement').map(row => row.nis), ['01']);
 });
+
+test('custom attendance crosses the year boundary and leaves uncaptured days out of the denominator', async () => {
+  const source = await readFile(new URL('app.js', output), 'utf8');
+  const fixture = context(source);
+  fixture.actualNow = '2027-01-10T10:00:00Z';
+  fixture.attendance = [{ nis: '01', date: '2026-12-30', status: 'Hadir' },
+    { nis: '01', date: '2027-01-04', status: 'Izin' }, { nis: '01', date: '2027-01-05', status: 'Alpa' },
+    { nis: '01', date: '2027-01-06', status: 'Hadir' }];
+  const fields = {
+    recapMode: { value: 'custom' }, recapStartDate: { value: '2026-12-30' },
+    recapEndDate: { value: '2027-01-05' }, recapPeriodLabel: {}, recapBody: {}
+  };
+  fixture.$ = name => fields[name];
+  fixture.esc = value => value;
+  fixture.activeRoster = () => [{ nis: '01', name: 'Synthetic' }];
+  vm.runInContext(extract(source, 'function recapPeriod()', '/* ATTENDANCE IMPORT */') + '\nrenderRecap();', fixture);
+  assert.match(fields.recapBody.innerHTML, /<td>1<\/td><td>0<\/td><td>1<\/td><td>1<\/td>\s*<td>3<\/td><td>33%<\/td>/);
+  fields.recapEndDate.value = '2026-12-29';
+  fixture.renderRecap();
+  assert.match(fields.recapBody.innerHTML, /Periode belum lengkap/);
+});
+
+test('EWS thresholds cover raised Alpa priority, last average, grade drops, and blank scores', async () => {
+  const source = await readFile(new URL('app.js', output), 'utf8');
+  const fixture = context(source);
+  fixture.actualNow = '2027-01-01T16:50:00Z';
+  fixture.attendance = [];
+  fixture.records = [];
+  fixture.activeRoster = () => [{ nis: '01', name: 'Synthetic' }];
+  fixture.esc = value => value;
+  fixture.fmt = value => Number(value).toFixed(1);
+  fixture.$ = () => ({ classList: { toggle() {} } });
+  const run = vm.runInContext(extract(source, 'let attentionIssues=', '$("showAllAttentionBtn").addEventListener') +
+    '\n(() => { renderAttentionList(); return attentionIssues; })', fixture);
+  const get = () => normal(run())[0];
+  const attendance = (count, status) => Array.from({ length: count }, (_, index) => ({
+    nis: '01', date: '2026-12-' + String(12 + index), status
+  }));
+  fixture.attendance = attendance(2, 'Alpa');
+  assert.equal(get(), undefined);
+  fixture.attendance = attendance(3, 'Alpa');
+  assert.equal(get().level, 1);
+  fixture.attendance = attendance(5, 'Alpa');
+  assert.equal(get().level, 2);
+  fixture.attendance = attendance(5, 'Izin');
+  assert.match(get().reasons.map(reason => reason.text).join(), /Izin\/Sakit 5/);
+  fixture.attendance = [];
+  fixture.records = [{ nis: '01', semester: 1, scores: { ipa: 74, ips: 75 } }, { nis: '01', semester: 2, scores: { ipa: 70, ips: null } }];
+  assert.equal(get(), undefined);
+  fixture.records[1].scores = { ipa: 69, ips: null };
+  assert.equal(get().reasons.length, 2);
+  fixture.records[1].scores = { ipa: 64, ips: null };
+  assert.match(get().reasons.at(-1).text, /1 mapel turun/);
+});

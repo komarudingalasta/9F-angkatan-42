@@ -5,3 +5,10 @@
 - Adds self-service password change through the managed SDK, bounds JPEG dimensions/format, and throttles shared-IP authentication separately from individual login and recovery identifiers.
 - Extends Chromium coverage to eight widths and validates A4 progress reports and certificates for all eight award categories. Adds isolated Vercel smoke script and local load characterization.
 - Production Firebase and school data were left intact. The release decision is [NO-GO](MIGRATION_READINESS.md).
+
+## V25.0 RC2
+
+- First isolated Hobby deployment in Singapore and verified transport/readiness against the compiled application and actual Neon runtime pool.
+- Added scoped reconnection refresh, invalidation of withdrawn publications, Jakarta EWS windows, and blank-safe subject-drop logic.
+- Added native PostgreSQL backup and restore rehearsal, aggregate Firebase inventory, traceable equivalent duplicate receipts, and expanded live identity smoke.
+- Added dual-context synchronization, custom period, EWS threshold and eight-category publication lifecycle tests. Managed student identity recovery and physical UAT remain gates.

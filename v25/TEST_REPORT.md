@@ -14,3 +14,9 @@ Final automated run passed **28/28** with zero failures and zero skipped tests. 
 | Physical devices | BLOCKED pending iOS, Android and desktop print UAT |
 
 Run `npm test`, `npm run build`, and `npm audit --omit=dev --audit-level=high` from `v25/api`. Chromium is supplied by `CHROMIUM_PATH` or `/usr/bin/chromium`; optional Poppler text bounds execute when `/usr/bin/pdftotext` is present.
+
+## RC2 results
+
+**32 tests passed, 0 failed, 0 skipped**. Production build and dependency audit passed with zero reported production npm vulnerabilities. Chromium exercised two independent browser contexts with shared synthetic server state, offline invalidation, grade refresh, versioned historical attendance, and withdrawn reports. PostgreSQL WASM tests exercised the protected publication lifecycle of all eight awards. The native PostgreSQL 18.7 rehearsal separately proved real-format dump/restore for 411 source records and 485 matched destination rows. Firefox, WebKit and physical device QA were unavailable in this run.
+
+Development Vercel transport smoke returned frontend/health/readiness 200, unauthenticated `/api/v1/me` 401, foreign-origin mutation 403, and 401 for both an unknown synthetic NIS and an unknown synthetic email. Managed sign-in, activation, password change, emailed reset, and session revocation require approved live fixture credentials.

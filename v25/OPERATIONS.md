@@ -63,3 +63,9 @@ Untuk pengujian live, siapkan data sintetis di proyek V25 dengan satu admin, dua
 Use [MIGRATION_READINESS.md](MIGRATION_READINESS.md) for the current decision. Review the [source mapping](MIGRATION_MAPPING.md) and [synthetic rehearsal](MIGRATION_DRY_RUN_REPORT.md) before handling approved exports. Use the CLI in `migration/` only with disposable local databases. The import library can be integrated with an authorized transaction adapter for a future separately reviewed destination.
 
 The Vercel project requires the four variables listed above. The live smoke script uses additional, local-only `PAKKOM_DEV_ORIGIN`, `PAKKOM_CONFIRMED_DEV_ORIGIN`, `PAKKOM_PRODUCTION_ORIGIN`, and `PAKKOM_SMOKE_{ADMIN,STUDENT}_{ID,PASSWORD}`; these are synthetic test settings, not Vercel runtime secrets. Configure the production exclusion origin and supply credentials securely to the local process. See [EXTERNAL_ACTIONS.md](EXTERNAL_ACTIONS.md).
+
+## RC2 isolated dev deployment
+
+Vercel project `pakkom-student-analytics-v25` is deployed from development branch `v25-full-neon`, with the GitHub commit pinned per deployment. The Vercel Production target in this project serves the stable **development alias**; it is separate from the V23.10 production environment and hybrid project. Runtime and cookie variables are sensitive variables on that isolated target. Neon Auth allows the exact alias, and public signup and localhost remain disabled.
+
+For a real-format PostgreSQL rehearsal, install matching native PostgreSQL 18 server/client binaries and run `node v25/migration/native-rehearsal.mjs` with `PAKKOM_PG_SERVER_BIN` and `PAKKOM_PG_CLIENT_BIN`. It creates a temporary cluster with an owner-private Unix socket and no TCP listener, imports synthetic fixtures, restores custom-format dump to a fresh database, verifies checksums and ACL, and destroys the disposable cluster. For authorized read-only Firebase inventory, see the [handoff](EXTERNAL_ACTIONS.md).

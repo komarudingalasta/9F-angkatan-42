@@ -6,3 +6,5 @@
 - Restore V23.10 access only with owner approval. Replay approved post-cutover changes using a reviewed, validated reconciliation process and explicit operator review of conflicts. Revoke any development access as appropriate and notify affected operators through the owner's incident procedure.
 - To restore a database, use an isolated branch or disposable database first. Verify checksums, catalog/ACL, counts, published snapshots, ownership, and a small set of read/write workflows. Document the last committed transaction and expected loss window before re-enabling writes.
 - Verified here: transactional rollback without partial rows, resume, idempotency and drift detection on synthetic databases. Pending: official import of a real-format owner backup into a disposable destination and timed operational restore rehearsal.
+
+RC2 additionally exercised PostgreSQL 18.7 `pg_dump --format=custom` and `pg_restore --single-transaction` into a separate disposable database. It matched the source ledger, all 485 normalized rows and the restricted runtime ACL. No school source, deployment or data rollback was performed.

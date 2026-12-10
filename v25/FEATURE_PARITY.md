@@ -39,3 +39,9 @@ VERIFIED means the specific behavior and scope named here was exercised. Browser
 | Cross-role | Browser Back, physical mobile PDF, real cross-device sync | IMPLEMENTED — NOT VERIFIED; device/UAT and live services pending |
 
 The compatibility scan covered legacy `app.js`, `index.html`, `style.css`, `awards.js`, `identity.js`, `progress-report.js`, `pdf-engine.js`, Firebase configuration/Rules, and the hybrid API. The V25 build consumes the relevant UI assets. The hybrid API and production source are outside the V25 request path.
+
+## RC2 evidence
+
+- **VERIFIED, local**: Custom attendance recap spans a year boundary, excludes unrecorded dates, and rejects backwards ranges. EWS fixture covers Alpa thresholds, absence reasons, average and subject drops, and excludes blank grades. The full Academic Insights UI and overnight physical browser behavior remain to be checked.
+- **VERIFIED, local**: Eight award kinds and published reports passed scope checks, snapshot immutability after grades/identity edits, withdrawal and draft deletion. The title and seen award IDs persisted after withdrawal and republication. Live login is still required to exercise signed-in publication.
+- **VERIFIED, local browser contexts**: Reconnect revalidated a student's scores, edited historical attendance version and withdrawn report. Withdrawal clears document controls when offline or hidden and opening awards fetches the latest scope. Physical devices and live-session synchronization are still pending.

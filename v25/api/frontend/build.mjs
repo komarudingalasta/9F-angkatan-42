@@ -71,6 +71,15 @@ replace('const n=Number(row[k]);if(Number.isFinite(n))scores[normalizeScoreKey(k
   'const raw=row[k], key=normalizeScoreKey(k);if(raw==null || String(raw).trim()==="" || !key)return;const n=typeof raw==="number"||typeof raw==="string"?Number(raw):NaN;if(!Number.isFinite(n)||n<0||n>100)throw Error("Nilai di luar rentang 0–100 pada "+k);if(Object.hasOwn(scores,key))throw Error("Kolom mata pelajaran duplikat: "+k);scores[key]=n');
 replace('const m={};Object.keys(row)', 'const m=Object.create(null);Object.keys(row)');
 replace('const scores={};Object.keys(row)', 'const scores=Object.create(null);Object.keys(row)');
+section('function dateDaysAgo(days)', 'function renderAttentionList()', `
+function dateDaysAgo(days) {
+  const day = new Date(today() + 'T00:00:00Z');
+  day.setUTCDate(day.getUTCDate() - days);
+  return day.toISOString().slice(0, 10);
+}
+`);
+replace('const drops=Object.keys(last.scores||{}).filter(k=>Number.isFinite(Number(last.scores[k]))&&Number.isFinite(Number(prev.scores?.[k]))&&Number(prev.scores[k])-Number(last.scores[k])>=10);',
+  'const score = value => value == null || String(value).trim() === "" ? NaN : Number(value);const drops=Object.keys(last.scores||{}).filter(k=>score(prev.scores?.[k])-score(last.scores[k])>=10);');
 section('function titlePreference(value)', 'function activeTitle',
   'function titlePreference() { return celebrationState?.title || ""; }');
 replace('titlePreference(id);if(color===t){renderStudentTheme();return;}await saveCelebration(color,[]);',
@@ -195,26 +204,70 @@ section('function startLive()', 'function renderRoster()', `function startLive()
   const uid = currentUser.uid;
   const initialDay = today();
   const nextMidnight = Date.parse(initialDay + 'T17:00:00Z');
-  const update = async () => {
-    if (document.hidden || currentUser?.uid !== uid) return;
-    if (today() !== initialDay) { location.reload(); return; }
-    try {
-      await Promise.all([loadRoleData(['attendance', 'leaveRequests']), loadCalendar()]);
-      if (currentUser?.uid === uid) scheduleLiveRender();
-    } catch (error) {
-      console.warn('Sinkronisasi V25:', error.message);
-    }
+  let refresh = null;
+  const clearPublications = () => {
+    if (!isStudent()) return;
+    awardsUI.reset();
+    documentLoad++;
+    $('celebrationDialog').close();
+    $('publishedReportCard').classList.add('hidden');
+    $('studentDocsBody').replaceChildren();
+    studentAwards = null;
+    renderStudentTheme();
   };
-  document.addEventListener('visibilitychange', update);
+  const update = () => {
+    if (document.hidden || currentUser?.uid !== uid || refresh) return;
+    if (today() !== initialDay) { location.reload(); return; }
+    const resources = ['attendance', 'leaveRequests'];
+    if (!isAdmin() || ['adminDashboard', 'adminAcademic'].includes(activePage)) {
+      resources.push('records', 'studentSummaries');
+    }
+    refresh = Promise.all([
+      loadRoleData(resources), loadCalendar(),
+      isStudent() && activePage === 'studentDocuments' ? loadDocuments() : null,
+      isStudent() ? getStudentAwards(true) : null
+    ]).then(() => {
+      if (currentUser?.uid !== uid) return;
+      pageCache.clear();
+      if (activePage === 'adminAcademic' && subPage === 'grades') renderAdminAcademic();
+      if (activePage === 'studentAcademic' && subPage === 'trend') renderStudentChart();
+      if (activePage === 'studentAcademic' && subPage === 'mygrades') renderStudentGrades();
+      if (activePage === 'studentAttendance' && subPage === 'history') renderStudentAttendance();
+      scheduleLiveRender();
+    }).catch(error => {
+      console.warn('Sinkronisasi V25:', error.message);
+    }).finally(() => { refresh = null; });
+  };
+  const visibility = () => {
+    if (document.hidden) clearPublications();
+    else update();
+  };
+  const restored = event => { if (event.persisted) update(); };
+  document.addEventListener('visibilitychange', visibility);
+  window.addEventListener('online', update);
+  window.addEventListener('offline', clearPublications);
+  window.addEventListener('pageshow', restored);
   const midnight = setTimeout(update, Math.max(1, nextMidnight - Date.now() + 100));
   liveStops.push(() => {
     clearTimeout(midnight);
-    document.removeEventListener('visibilitychange', update);
+    document.removeEventListener('visibilitychange', visibility);
+    window.removeEventListener('online', update);
+    window.removeEventListener('offline', clearPublications);
+    window.removeEventListener('pageshow', restored);
   });
   if (profile.attendanceHelper) loadHelperRoster().then(renderHelperNotes).catch(() => {});
 }`);
 replace("const uid=currentUser?.uid,nis=String(profile?.nis||''),el=$('studentDocsBody');card=",
   "const uid=currentUser?.uid,nis=String(profile?.nis||''),el=$('studentDocsBody'),card=");
+replace('async function loadDocuments(){const uid=', 'let documentLoad = 0;\nasync function loadDocuments(){const sequence=++documentLoad;const uid=');
+replace("if(currentUser?.uid!==uid)return;el.replaceChildren();status.textContent='';if(q.empty)return;",
+  "if(currentUser?.uid!==uid||sequence!==documentLoad)return;el.replaceChildren();status.textContent='';if(q.empty)return;");
+replace("if(currentUser?.uid===uid)status.textContent='Gagal memuat dokumen: '+e.message;",
+  "if(currentUser?.uid===uid&&sequence===documentLoad)status.textContent='Gagal memuat dokumen: '+e.message;");
+const awardsSource = await readFile(new URL('awards.js', root), 'utf8');
+const awardsFresh = awardsSource.replace('await ctx.getStudentAwards()', 'await ctx.getStudentAwards(true)');
+if (awardsSource === awardsFresh) throw Error('Award source V23.10 changed');
+await writeFile(new URL('awards.js', output), awardsFresh);
 replace('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js', '/xlsx.full.min.js');
 app = app.replaceAll('firebase.firestore.FieldValue.serverTimestamp()', 'new Date().toISOString()')
   .replaceAll('Firestore', 'API V25').replaceAll('Firebase', 'Neon Auth');

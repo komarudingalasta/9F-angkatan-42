@@ -7,6 +7,15 @@ const column = name => {
 const jsonColumns = new Set(['snapshot', 'details', 'value']);
 const identity = item => Object.fromEntries(keys[item.table].map(key => [key, item.row[key]]));
 
+function trackedTargets(record) {
+  const serialized = (item, reused) => ({ table: item.table, key: identity(item), checksum: checksum(item.row),
+    ...(reused && { reused: true }) });
+  return [
+    ...record.rows.map(item => serialized(item, false)),
+    ...(record.reused || []).map(item => serialized(item, true))
+  ];
+}
+
 async function destination(db, item) {
   const fields = Object.keys(item.row);
   const where = keys[item.table].map((key, index) => column(key) + ' = $' + (index + 1));
@@ -72,7 +81,7 @@ export async function importPlan(db, plan, { allowBlocked = false, batchSize = 1
         const ordinal = start + index;
         if (existing.has(ordinal)) continue;
         for (const item of record.rows) await writeRow(tx, item);
-        const targets = record.rows.map(item => ({ table: item.table, key: identity(item), checksum: checksum(item.row) }));
+        const targets = trackedTargets(record);
         await tx.query('INSERT INTO pakkom_migration.ledger VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
           [plan.source, ordinal, record.collection, record.id, record.digest, record.status, record.reason ?? null,
             JSON.stringify(targets), record.legacy === undefined ? null : JSON.stringify(record.legacy)]);
@@ -99,7 +108,7 @@ export async function reconcile(db, plan) {
   const ledger = new Map(rows.map(row => [row.ordinal, row]));
   for (const [ordinal, record] of plan.records.entries()) {
     const tracked = ledger.get(ordinal);
-    const targets = record.rows.map(item => ({ table: item.table, key: identity(item), checksum: checksum(item.row) }));
+    const targets = trackedTargets(record);
     if (tracked?.digest !== record.digest || tracked?.result !== record.status || checksum(tracked?.targets ?? null) !== checksum(targets)) {
       report.discrepancies.push({ ordinal, code: 'ledger-mismatch' });
     }

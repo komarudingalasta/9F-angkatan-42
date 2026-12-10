@@ -46,7 +46,7 @@ const lists = {
     SELECT '_settings', NULL, NULL, NULL, value FROM pakkom_v25.application_settings WHERE key = 'school_calendar'
   ) days WHERE $1::text IS NULL AND id > $2 ORDER BY id LIMIT $3`,
   leave: `SELECT id::text, nis, start_day::text AS "startDate", end_day::text AS "endDate",
-    kind AS type, status, note, ARRAY(SELECT day::text FROM unnest(excluded_days) day) AS "excludedDates" FROM pakkom_v25.leave_requests
+    kind AS type, status, note, created_at AS "createdAt", ARRAY(SELECT day::text FROM unnest(excluded_days) day) AS "excludedDates" FROM pakkom_v25.leave_requests
     WHERE ($1::text IS NULL OR nis = $1) AND id::text > $2 ORDER BY id LIMIT $3`,
   reports: `SELECT nis AS id, nis, snapshot, published_at
     FROM pakkom_v25.published_reports

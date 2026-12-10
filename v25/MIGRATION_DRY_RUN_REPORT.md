@@ -9,3 +9,7 @@ Disposable PostgreSQL WASM applied migrations 001–008 then loaded a synthetic 
 - The local rollback was exercised by aborting a failing transaction and destroying disposable databases. A real backup restore rehearsal and production-authorized inventory remain prerequisites.
 
 Run the tests with `cd v25/api && npm test`. To stage real exports for an authorized future rehearsal, keep all input and output under an encrypted directory outside Git. The supported CLI forms are `node v25/migration/run.mjs plan export.json report.json identities.json attachments.json` and the equivalent `rehearse`. The planning output contains counts/digests. Neither command contacts Neon.
+
+## RC2 native PostgreSQL 18.7
+
+A separate process used a private Unix socket and no TCP listener. Native import resumed after 100 committed receipts; repeat import, a custom `pg_dump`, and single-transaction `pg_restore` to a second database all reconciled **411 source records** and **485 rows** without discrepancies. The restore also preserved the runtime's denial of direct student updates and permission to execute the designated attendance function. Temporary clusters were deleted after the run. Firebase backup/attachment restore with an approved export remains pending.

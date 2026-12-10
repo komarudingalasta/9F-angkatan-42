@@ -24,20 +24,39 @@ async function checkStatus(path, expected, options) {
   return response;
 }
 
+const frontend = await call('/');
+assert.equal(frontend.status, 200, 'frontend');
+assert.match(frontend.headers.get('content-type') || '', /text\/html/);
+console.log('frontend', frontend.status);
 await checkStatus('/api/health', 200);
 await checkStatus('/api/ready', 200);
 await checkStatus('/api/v1/me', 401);
 await checkStatus('/api/v1/accounts', 403, { method: 'PATCH', body: {}, from: 'https://invalid.example' });
+
+if (env.PAKKOM_SMOKE_TRANSPORT_ONLY === '1') process.exit(0);
+
+const loginRequest = (identifier, password) => ({ method: 'POST', body: { action: 'login', identifier, password } });
+const inactive = env.PAKKOM_SMOKE_INACTIVE_ID;
+const inactivePassword = env.PAKKOM_SMOKE_INACTIVE_PASSWORD;
+const missingNis = env.PAKKOM_SMOKE_UNKNOWN_NIS;
+assert.ok(inactive && inactivePassword && /^\d{1,32}$/.test(missingNis || ''),
+  'Supply confirmed inactive fixture and unused synthetic NIS');
+await checkStatus('/api/v1/session', 401, loginRequest(inactive, inactivePassword));
+await checkStatus('/api/v1/session', 401, loginRequest(missingNis, 'wrong-password-fixture'));
 
 for (const role of ['admin', 'student']) {
   const prefix = 'PAKKOM_SMOKE_' + role.toUpperCase();
   const identifier = env[prefix + '_ID'];
   const password = env[prefix + '_PASSWORD'];
   assert.ok(identifier && password, 'Provide only synthetic accounts for ' + role);
-  const login = await checkStatus('/api/v1/session', 200, { method: 'POST', body: { action: 'login', identifier, password } });
+  if (role === 'student') assert.match(identifier, /^\d{1,32}$/);
+  await checkStatus('/api/v1/session', 401, loginRequest(identifier, password + '-wrong'));
+  const login = await checkStatus('/api/v1/session', 200, loginRequest(identifier, password));
   const header = login.headers.getSetCookie().find(value => value.startsWith('__Secure-neon-auth.session_token='));
   assert.ok(header, 'Managed session cookie missing');
-  for (const flag of [/;\s*Secure/i, /;\s*HttpOnly/i, /;\s*SameSite=Strict/i]) assert.match(header, flag);
+  for (const flag of [/;\s*Secure/i, /;\s*HttpOnly/i, /;\s*SameSite=Strict/i]) {
+    assert.ok(flag.test(header), 'Missing security flag on managed session cookie');
+  }
   const cookie = header.split(';', 1)[0];
   try {
     const profile = await (await checkStatus('/api/v1/me', 200, { cookie })).json();
@@ -47,6 +66,14 @@ for (const role of ['admin', 'student']) {
     if (role === 'student') {
       await checkStatus('/api/v1/audit', 403, { cookie });
       await checkStatus('/api/v1/records?nis=unrelated', 400, { cookie });
+      await checkStatus('/api/v1/duty?date=2000-01-01', 403, { cookie });
+      await checkStatus('/api/v1/accounts', 403, { cookie, method: 'PATCH',
+        body: { uid: profile.account.uid, active: true } });
+      const other = await checkStatus('/api/v1/session', 200, loginRequest(identifier, password));
+      const otherCookie = other.headers.getSetCookie().find(value => value.startsWith('__Secure-neon-auth.session_token='))?.split(';', 1)[0];
+      assert.ok(otherCookie && otherCookie !== cookie, 'Managed Auth did not issue a separate session');
+      await checkStatus('/api/v1/session', 200, { cookie, method: 'POST', body: { action: 'revoke-others' } });
+      await checkStatus('/api/v1/me', 401, { cookie: otherCookie });
     }
   } finally {
     await checkStatus('/api/v1/session', 200, { method: 'DELETE', cookie });

@@ -45,7 +45,6 @@ export function createPlan({ data, identities = {}, attachments = {}, metadata =
   requireValue(data && typeof data === 'object', 'invalid-export');
   for (const name of collections) requireValue(Array.isArray(data[name]), 'missing-collection:' + name);
   const seen = new Set();
-  const documented = new Map();
   const awarded = new Map();
   const accounts = new Map();
   const students = new Map();
@@ -54,17 +53,19 @@ export function createPlan({ data, identities = {}, attachments = {}, metadata =
   const plan = [];
   const destinations = new Map();
 
-  function save(rows, table, row) {
+  function save(outcome, table, row) {
+    const { rows, reused } = outcome;
     const id = JSON.stringify(keys[table].map(key => row[key]));
     const key = table + id;
     const prior = destinations.get(key) ?? rows.find(item => item.key === key);
     if (prior) {
       requireValue(checksum(prior.row) === checksum(row), 'conflicting-destination');
+      if (!reused.some(item => item.key === key)) reused.push(prior);
       return;
     }
     rows.push({ table, row, key });
   }
-  function student(rows, entry, id, fallbackClass) {
+  function student(outcome, entry, id, fallbackClass) {
     const nis = string(String(entry.nis ?? id ?? ''));
     const classId = string(entry.kelas || entry.classId || fallbackClass);
     const name = string(entry.name || entry.nama);
@@ -74,9 +75,9 @@ export function createPlan({ data, identities = {}, attachments = {}, metadata =
       requireValue(current.class_id === classId, 'conflicting-class');
       return current;
     }
-    save(rows, 'classes', { id: classId, name: classId });
+    save(outcome, 'classes', { id: classId, name: classId });
     const person = { nis, name, class_id: classId };
-    save(rows, 'students', person);
+    save(outcome, 'students', person);
     return person;
   }
 
@@ -91,7 +92,7 @@ export function createPlan({ data, identities = {}, attachments = {}, metadata =
       const { id, data: d } = doc;
       const ref = collection + '/' + id;
       const rows = [];
-      const outcome = { collection, id, digest: checksum([d, Object.hasOwn(metadata, ref) ? metadata[ref] : null]), status: 'mapped', rows,
+      const outcome = { collection, id, digest: checksum([d, Object.hasOwn(metadata, ref) ? metadata[ref] : null]), status: 'mapped', rows, reused: [],
         legacy: { data: d, metadata: Object.hasOwn(metadata, ref) ? metadata[ref] : null } };
       const nis = String(d.nis ?? id);
       try {
@@ -99,42 +100,42 @@ export function createPlan({ data, identities = {}, attachments = {}, metadata =
         seen.add(ref);
         switch (collection) {
           case 'classRoster': {
-            const person = student(rows, d, id);
+            const person = student(outcome, d, id);
             students.set(person.nis, person);
             break;
           }
           case 'users': {
             requireValue(!Object.keys(d).some(key => /password|token|secret/i.test(key) && typeof d[key] === 'string'), 'credential-field');
             requireValue(['admin', 'student'].includes(d.role), 'invalid-role');
-            const person = d.role === 'student' ? students.get(nis) || student(rows, d, nis) : null;
+            const person = d.role === 'student' ? students.get(nis) || student(outcome, d, nis) : null;
             const identity = Object.hasOwn(identities, id) ? identities[id] : null;
             requireValue(uuid.test(identity?.uuid || '') && identity.approved === true, 'identity-unmapped');
-            save(rows, 'accounts', { auth_id: identity.uuid, legacy_firebase_uid: id, role: d.role,
+            save(outcome, 'accounts', { auth_id: identity.uuid, legacy_firebase_uid: id, role: d.role,
               nis: person?.nis ?? null, active: false });
             if (person && identity.verified === true && typeof identity.email === 'string') {
               requireValue(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identity.email) && timestamp(identity.verifiedAt), 'invalid-verified-address');
-              save(rows, 'login_identities', { nis, verified_email: identity.email.toLowerCase(),
+              save(outcome, 'login_identities', { nis, verified_email: identity.email.toLowerCase(),
                 verified_at: timestamp(identity.verifiedAt) });
             }
             if (d.documentIdentity && typeof d.documentIdentity === 'object') {
-              save(rows, 'document_identity', { id: identity.uuid, details: d.documentIdentity });
+              save(outcome, 'document_identity', { id: identity.uuid, details: d.documentIdentity });
             }
             if (person) students.set(nis, person);
             accounts.set(id, { uid: identity.uuid, nis: person?.nis });
             break;
           }
           case 'subjects':
-            save(rows, 'subjects', { id, name: string(d.name || d.label || id) });
+            save(outcome, 'subjects', { id, name: string(d.name || d.label || id) });
             subjects.add(id);
             break;
           case 'schoolDays': {
             if (id === '_settings') {
               requireValue(Array.isArray(d.days) && d.days.length && d.days.every(day => Number.isInteger(day) && day >= 0 && day <= 6), 'invalid-school-week');
-              save(rows, 'application_settings', { key: 'school_calendar', value: { days: [...new Set(d.days)], cuti: d.cuti !== false } });
+              save(outcome, 'application_settings', { key: 'school_calendar', value: { days: [...new Set(d.days)], cuti: d.cuti !== false } });
               break;
             }
             requireValue(iso(id) && ['active', 'leave', 'holiday'].includes(d.kind), 'invalid-school-day');
-            save(rows, 'school_days', { day: id, kind: d.kind, note: string(d.name || d.note) });
+            save(outcome, 'school_days', { day: id, kind: d.kind, note: string(d.name || d.note) });
             break;
           }
           case 'records':
@@ -144,7 +145,7 @@ export function createPlan({ data, identities = {}, attachments = {}, metadata =
             requireValue(Number.isInteger(semester), 'invalid-semester');
             if (collection === 'studentSummaries') {
               requireValue(Number.isInteger(d.rank) && Number.isInteger(d.classSize) && d.rank > 0 && d.rank <= d.classSize, 'invalid-summary');
-              save(rows, 'student_summaries', { nis, semester, position: d.rank, cohort_size: d.classSize });
+              save(outcome, 'student_summaries', { nis, semester, position: d.rank, cohort_size: d.classSize });
               break;
             }
             requireValue(d.scores && typeof d.scores === 'object' && !Array.isArray(d.scores), 'invalid-scores');
@@ -152,8 +153,8 @@ export function createPlan({ data, identities = {}, attachments = {}, metadata =
               if (raw == null || (typeof raw === 'string' && !raw.trim())) continue;
               const score = Number(raw);
               requireValue(['number', 'string'].includes(typeof raw) && Number.isFinite(score) && score >= 0 && score <= 100, 'invalid-score');
-              if (!subjects.has(subject)) save(rows, 'subjects', { id: subject, name: subject });
-              save(rows, 'academic_records', { nis, semester, subject_id: subject, score });
+              if (!subjects.has(subject)) save(outcome, 'subjects', { id: subject, name: subject });
+              save(outcome, 'academic_records', { nis, semester, subject_id: subject, score });
             }
             break;
           }
@@ -171,7 +172,7 @@ export function createPlan({ data, identities = {}, attachments = {}, metadata =
               kind: d.type, status: d.status, note: string(d.note), evidence, excluded_days: excluded };
             const created = timestamp(d.createdAt);
             if (created) row.created_at = created;
-            save(rows, 'leave_requests', row);
+            save(outcome, 'leave_requests', row);
             leave.set(id, row);
             break;
           }
@@ -188,26 +189,26 @@ export function createPlan({ data, identities = {}, attachments = {}, metadata =
               && request.kind === d.status && d.date >= request.start_day && d.date <= request.end_day
               && !request.excluded_days.includes(d.date), 'invalid-leave-reference');
             const classId = string(d.kelas) || person.class_id;
-            save(rows, 'classes', { id: classId, name: classId });
+            save(outcome, 'classes', { id: classId, name: classId });
             const row = { nis, day: d.date, class_id: classId, status: d.status, source: operation,
               locked: operation === 'Manual' || operation === 'Pengajuan', leave_id: operation === 'Pengajuan' ? request.id : null,
               note: string(d.note) };
             const updated = timestamp(d.updatedAt);
             if (updated) row.updated_at = updated;
-            save(rows, 'attendance', row);
+            save(outcome, 'attendance', row);
             break;
           }
           case 'coaching': {
             const actor = accounts.get(d.actor);
             requireValue(students.has(nis) && actor && iso(d.date) && string(d.note), 'invalid-coaching-reference');
             requireValue(['Perlu tindak lanjut', 'Dalam pemantauan', 'Selesai'].includes(d.state), 'invalid-coaching-state');
-            save(rows, 'coaching_notes', { id: stableId([source, ref]), nis, day: d.date, note: d.note, author: actor.uid, state: d.state });
+            save(outcome, 'coaching_notes', { id: stableId([source, ref]), nis, day: d.date, note: d.note, author: actor.uid, state: d.state });
             break;
           }
           case 'studentPhotos': {
             const owner = accounts.get(id);
             requireValue(owner?.nis && typeof d.photo === 'string' && d.photo.length <= 120000 && image(d.photo), 'missing-photo-identity-or-invalid-photo');
-            save(rows, 'student_profiles', { nis: owner.nis, photo: d.photo });
+            save(outcome, 'student_profiles', { nis: owner.nis, photo: d.photo });
             break;
           }
           case 'awards':
@@ -219,10 +220,10 @@ export function createPlan({ data, identities = {}, attachments = {}, metadata =
             if (collection === 'awards') {
               requireValue(string(d.kind), 'missing-award-kind');
               const award = stableId([source, ref]);
-              save(rows, 'awards', { id: award, nis, kind: d.kind, snapshot: d, published_at, document_number: string(d.number) || id });
+              save(outcome, 'awards', { id: award, nis, kind: d.kind, snapshot: d, published_at, document_number: string(d.number) || id });
               awarded.set(id, { id: award, nis });
             } else {
-              save(rows, 'published_reports', { nis, snapshot: d, published_at });
+              save(outcome, 'published_reports', { nis, snapshot: d, published_at });
             }
             break;
           }
@@ -231,7 +232,7 @@ export function createPlan({ data, identities = {}, attachments = {}, metadata =
             requireValue(owner?.nis && Array.isArray(d.seen || []), 'missing-preference-identity');
             const notices = (d.seen || []).map(id => awarded.get(id));
             requireValue(notices.every(notice => notice?.nis === owner.nis), 'invalid-award-reference');
-            save(rows, 'achievement_preferences', { nis: owner.nis, theme: string(d.theme) || 'ocean',
+            save(outcome, 'achievement_preferences', { nis: owner.nis, theme: string(d.theme) || 'ocean',
               title: string(d.title), seen: [...new Set(notices.map(notice => notice.id))].sort() });
             break;
           }
@@ -242,6 +243,7 @@ export function createPlan({ data, identities = {}, attachments = {}, metadata =
         for (const item of rows) destinations.set(item.key, item);
       } catch (error) {
         rows.length = 0;
+        outcome.reused.length = 0;
         outcome.status = 'blocked';
         outcome.reason = error.message;
         if (error.message === 'credential-field') delete outcome.legacy;

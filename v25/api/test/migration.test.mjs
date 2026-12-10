@@ -90,3 +90,24 @@ test('read-only Firestore export discovers subcollections, pages documents and p
   assert.equal(result.metadata['extras/001'].createdAt, readTime);
   assert.ok(calls.some(url => url.includes('pageToken=page-2')));
 });
+
+test('identical attendance duplicates are traceable and inventory omits pupil IDs and values', async () => {
+  const { aggregateExport } = await import('../../migration/inventory.mjs');
+  const input = synthetic();
+  const original = input.data.attendance[0];
+  input.data.attendance.push({ id: 'zz-identical', data: { ...original.data } });
+  input.data['users/fixture-private-uid/child'] = [{
+    id: 'private-id', data: { note: 'Private synthetic name', nis: 'not-on-roster' }
+  }];
+  const plan = createPlan(input);
+  const duplicate = plan.records.find(record => record.id === 'zz-identical');
+  assert.equal(duplicate.status, 'mapped');
+  assert.equal(duplicate.rows.length, 0);
+  assert.equal(duplicate.reused.find(item => item.table === 'attendance').row.nis, original.data.nis);
+  const aggregate = aggregateExport(input);
+  const serialized = JSON.stringify(aggregate);
+  for (const marker of ['fixture-private-uid', 'private-id', 'Private synthetic name', 'not-on-roster']) {
+    assert.ok(!serialized.includes(marker));
+  }
+  assert.equal(Object.entries(aggregate.scopes).find(([path]) => path.startsWith('users/other-'))[1].missingReferences, 1);
+});

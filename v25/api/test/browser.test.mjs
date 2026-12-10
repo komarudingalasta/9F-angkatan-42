@@ -35,13 +35,18 @@ test('Chromium synthetic regression for login, refresh, private cache, and mobil
     const browser = await chromium.launch({ executablePath, args: ['--disable-dev-shm-usage'] });
     t.after(() => browser.close());
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
-    let session = null;
+    let score = 80;
+    let revisedAttendance = false;
+    let visibleReport = true;
+    let attendanceVersion = 11;
     let attendanceReads = 0;
     let imported;
     const errors = [];
-    page.on('pageerror', error => errors.push(error.message));
     const accounts = { '01': student, '02': another, 'admin@example.com': admin };
-    await page.route('**/*', async route => {
+    async function installRoutes(target) {
+      let session = null;
+      target.on('pageerror', error => errors.push(error.message));
+      await target.route('**/*', async route => {
       const url = new URL(route.request().url());
       if (url.origin !== 'https://pakkom.test') return route.abort();
       if (!url.pathname.startsWith('/api/')) {
@@ -75,23 +80,37 @@ test('Chromium synthetic regression for login, refresh, private cache, and mobil
       const rows = {
         records: [
           { id: 'record1', nis: session.nis, semester: 1, scores: { ipa: 65, ips: 75 } },
-          { id: 'record2', nis: session.nis, semester: 2, scores: { ipa: 80, ips: 100 } }
+          { id: 'record2', nis: session.nis, semester: 2, scores: { ipa: session.nis === '01' ? score : 80, ips: 100 } }
         ],
-        attendance: [{ id: day + ':' + session.nis, nis: session.nis, date: day, status: 'Hadir' }],
-        reports: session.uid === student.uid ? [publication] : []
+        attendance: [{ id: day + ':' + session.nis, nis: session.nis, date: day, status: 'Hadir' },
+          ...(session.nis === '01' && revisedAttendance ? [{ id: 'historic:01', nis: '01', date: '2026-09-30', status: 'Izin' }] : [])],
+        reports: session.uid === student.uid && visibleReport ? [publication] : []
       };
       if (name === 'attendance') attendanceReads++;
       if (name === 'records' && route.request().method() === 'POST') {
         imported = route.request().postDataJSON();
+        if (session.role === 'admin' && imported.rows[0]?.scores?.ipa === 90) score = 90;
         return route.fulfill({ headers, json: { updated: true } });
       }
-      const json = name === 'sync' ? { versions: { attendance: '11' } }
+      if (session.role === 'admin' && name === 'attendance' && route.request().method() === 'POST') {
+        revisedAttendance = true;
+        attendanceVersion++;
+        return route.fulfill({ headers, json: { updated: true } });
+      }
+      if (session.role === 'admin' && name === 'reports' && route.request().method() === 'DELETE') {
+        visibleReport = false;
+        return route.fulfill({ headers, json: { saved: true } });
+      }
+      const json = name === 'sync' ? { versions: { attendance: String(attendanceVersion) } }
         : ['profiles', 'preferences', 'identity'].includes(name) ? { item: null }
           : { items: rows[name] || [], next: null };
       return route.fulfill({ headers, json });
-    });
+      });
+    }
+    await installRoutes(page);
 
-    async function login(identifier) {
+    const studentPage = page;
+    async function login(identifier, page = studentPage) {
       await page.locator('#loginScreen:not(.hidden)').waitFor();
       await page.locator('#loginId').fill(identifier);
       await page.locator('#loginPassword').fill('synthetic-only');
@@ -124,6 +143,33 @@ test('Chromium synthetic regression for login, refresh, private cache, and mobil
     await page.locator('#studentHomePage:not(.hidden)').waitFor();
     assert.equal(attendanceReads, firstReads);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+
+    // Independent browser storage and sessions share only the mock server state.
+    const teacher = await browser.newPage({ viewport: { width: 1366, height: 900 } });
+    await installRoutes(teacher);
+    await teacher.goto('https://pakkom.test/');
+    await login('admin@example.com', teacher);
+    await teacher.locator('#adminDashboardPage:not(.hidden)').waitFor();
+    await page.locator('#studentHomePage [data-page=studentDocuments]').click();
+    await page.getByRole('button', { name: 'Unduh laporan PDF' }).waitFor();
+    await teacher.evaluate(async () => {
+      await PakKomV25.request('records', { method: 'POST', input: { rows: [{ nis: '01', semester: 2, scores: { ipa: 90 } }] } });
+      await PakKomV25.request('attendance', { method: 'POST', input: { rows: [{ nis: '01', date: '2026-09-30', status: 'Izin' }] } });
+      await PakKomV25.request('reports', { method: 'DELETE', input: { nis: '01' } });
+    });
+    await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+    await page.locator('#publishedReportCard').waitFor({ state: 'hidden' });
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await page.waitForFunction(() => document.querySelector('#studentDocsStatus').textContent === '');
+    await page.locator('#mobileNav [data-page=studentHome]').click();
+    await page.waitForFunction(() => document.querySelector('#homeAvg').textContent === '95.0'
+      && document.querySelector('#homeAttendance').textContent === '50%');
+    assert.equal((await cacheRows())[0].length, 2);
+    await page.locator('#studentHomePage [data-page=studentDocuments]').click();
+    await page.waitForFunction(() => document.querySelector('#studentDocsStatus').textContent === '');
+    assert.equal(await page.getByRole('button', { name: 'Unduh laporan PDF' }).count(), 0);
+    await teacher.close();
+
     await logout();
     assert.deepEqual(await cacheRows(), []);
     await login('02');

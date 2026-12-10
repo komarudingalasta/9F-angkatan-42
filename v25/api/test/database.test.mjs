@@ -175,3 +175,61 @@ test('partial attendance correction preserves other days and prevents approval f
   assert.deepEqual((await db.query('SELECT id FROM pakkom_v25.leave_requests WHERE id = $1', [id])).rows, []);
   assert.equal((await db.query('SELECT kind FROM pakkom_v25.school_days WHERE day = $1', [tomorrow])).rows[0].kind, 'holiday');
 });
+
+test('all eight award categories preserve published snapshots, ownership, and draft deletion rules', async () => {
+  const { resourceRoute } = await import('../lib/resources.mjs');
+  const kinds = ['academic', 'improvement', 'subject', 'subjectImprovement', 'consistency',
+    'perfect', 'attendanceImprovement', 'manual'];
+  const sql = 'SELECT pakkom_v25.save_document($1,$2,$3,$4)';
+  const save = (actor, action, target, body) => db.query(sql, [actor, action, target, JSON.stringify(body)]);
+  const reportDetails = { person: { name: 'Snapshot' }, rows: [{ semester: 2, scores: { ipa: 88 } }] };
+  const drafts = kinds.map(kind => ({ number: 'rc2-' + kind, kind, nis: '02', status: 'draft', title: kind, value: 88 }));
+  await assert.rejects(save(helper, 'award.drafts', '', drafts), { code: '42501' });
+  await save(admin, 'award.drafts', '', drafts);
+
+  async function list(resource, actor) {
+    let data;
+    const auth = () => ({ hasCookie: true, sdk: { getSession: async () => ({ data: {
+      user: { id: actor }, session: { userId: actor, createdAt: new Date().toISOString(),
+        expiresAt: new Date(Date.now() + 60000).toISOString() }
+    } }) } });
+    await resourceRoute(resource, () => db, auth, async () => {})({ method: 'GET' }, {
+      setHeader() {},
+      status(code) { assert.equal(code, 200); return this; },
+      json(value) { data = value; }
+    });
+    return data.items;
+  }
+
+  const awards = await list('awards', admin);
+  assert.equal(awards.length, 8);
+  assert.ok(awards.every(award => award.status === 'draft'));
+  assert.deepEqual(await list('awards', other), []);
+  await save(admin, 'report.publish', '02', reportDetails);
+  for (const award of awards) {
+    await save(admin, 'award.publish', award.id, { identity: { school: 'Original' }, documentDate: '2026-12-01' });
+  }
+  const published = await list('awards', other);
+  assert.equal(published.length, 8);
+  assert.deepEqual(await list('awards', helper), []);
+  await assert.rejects(save(admin, 'award.delete', '', awards.map(award => award.id)), { code: '23514' });
+  await assert.rejects(save(admin, 'award.publish', awards[0].id, { identity: { school: 'Revision' } }), { code: '23514' });
+  await save(admin, 'identity', admin, { school: 'Revision' });
+  await db.query('SELECT pakkom_v25.save_academic($1,$2)', [admin, JSON.stringify([{ nis: '02', semester: 2, scores: { ipa: 100 } }])]);
+  assert.deepEqual(await list('awards', other), published);
+  assert.equal((await list('reports', other))[0].rows[0].scores.ipa, 88);
+
+  await assert.rejects(db.query('SELECT pakkom_v25.save_preference($1,$2,$3,$4)',
+    [helper, 'ocean', 'helper', [awards[0].id]]), { code: '42501' });
+  await db.query('SELECT pakkom_v25.save_preference($1,$2,$3,$4)', [other, 'ocean', 'learner', [awards[0].id]]);
+  for (const award of awards) await save(admin, 'award.withdraw', award.id, {});
+  await save(admin, 'report.withdraw', '02', {});
+  assert.deepEqual(await list('awards', other), []);
+  assert.deepEqual(await list('reports', other), []);
+  await save(admin, 'award.publish', awards[0].id, { identity: { school: 'Original' }, documentDate: '2026-12-01' });
+  const { rows: [{ title, seen }] } = await db.query('SELECT title, seen FROM pakkom_v25.achievement_preferences WHERE nis = $1', ['02']);
+  assert.deepEqual({ title, seen }, { title: 'learner', seen: [awards[0].id] });
+  await save(admin, 'award.withdraw', awards[0].id, {});
+  await save(admin, 'award.delete', '', awards.map(award => award.id));
+  assert.deepEqual(await list('awards', admin), []);
+});
