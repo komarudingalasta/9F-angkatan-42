@@ -1,6 +1,6 @@
 # V25.0 RC1 QA
 
-Final automated run passed **24/24** with zero failures and zero skipped tests. Production build passed. Production dependency audit reported zero vulnerabilities.
+Final automated run passed **28/28** with zero failures and zero skipped tests. Production build passed. Production dependency audit reported zero vulnerabilities.
 
 | Test type | Environment and scope |
 | --- | --- |
@@ -8,6 +8,7 @@ Final automated run passed **24/24** with zero failures and zero skipped tests. 
 | Database integration | Disposable PostgreSQL WASM using migrations 001–008. Actual constraints, least privilege, correction atomicity, protected approvals and publication ownership |
 | Browser | Chromium with synthetic API. Admin/student, navigation, cache isolation and refresh, Excel with blank plus zero, 320/360/393/430/768/1024/1366/1920 px. PDF report and all eight certificate categories. Poppler text extraction checked bounding boxes inside representative A4 pages |
 | Migration | Clean and invalid datasets, interruption/resume, unchanged re-import, transaction rollback, content tamper and mocked Firestore export discovery |
+| Business regression | Same V23.10/RC1 source fixtures for attendance precedence, Jakarta month/year rollover, academic zero and blank correction, and all eight award rankings |
 | Performance | [Local benchmark](PERFORMANCE_REPORT.md), no cloud load |
 | Live catalog | Existing Neon branch PostgreSQL 18.7, 21 tables, effective ACL confirmed. No Vercel deployment or actual managed user login verified |
 | Physical devices | BLOCKED pending iOS, Android and desktop print UAT |

@@ -12,7 +12,7 @@ VERIFIED means the specific behavior and scope named here was exercised. Browser
 | Admin | Classes and subjects | IMPLEMENTED — NOT VERIFIED — added settings forms backed by admin API |
 | Admin | Attendance duty | VERIFIED — assignment and denied class/date at SQL/API layer |
 | Admin | Settings, data maintenance, integrity display, audit history | PARTIAL — database audit/maintenance available. Legacy integrity and cross-version history UI lack end-to-end evidence |
-| Attendance | Daily input, Jakarta date, unrecorded vs Alpa | VERIFIED — SQL lock/scope and student dashboard synthetic percentage. Browser date rollover handling implemented, overnight UAT pending |
+| Attendance | Daily input, Jakarta date, unrecorded vs Alpa | VERIFIED — SQL lock/scope and matching V23.10/RC1 calculations on historical fixtures, Jakarta month/year transition checked. Overnight browser UAT pending |
 | Attendance | School days, effective weekdays, holidays, national calendar, company leave | PARTIAL — manual settings/overrides plus built-in 2026 holidays. Supply national/cuti calendars for future school years |
 | Attendance | Student leave, evidence, approval and rejection | VERIFIED — synthetic approval, idempotency, private evidence and expiry of access. Full browser submission workflow pending |
 | Attendance | Locking approved leave and admin rows, correction, deletion, partial exclusion | VERIFIED — SQL tests including rollback and sync |
@@ -25,8 +25,8 @@ VERIFIED means the specific behavior and scope named here was exercised. Browser
 | Academic | Personal Best | VERIFIED — student Chromium and unit-level averages |
 | Academic | Academic Insights, Early Warning System | IMPLEMENTED — NOT VERIFIED across thresholds |
 | Academic | Individual progress reports | VERIFIED — A4 PDF generation and representative synthetic report text bounds |
-| Awards | Eight V23.10 categories including subject/attendance improvement and manual | PARTIAL — all render a PDF. Ranking edge cases and publication interaction require full fixture coverage |
-| Awards | Perfect attendance requires all recorded days and 100% attendance | IMPLEMENTED — NOT VERIFIED across incomplete class-wide recording |
+| Awards | Eight V23.10 categories including subject/attendance improvement and manual | PARTIAL — all render a PDF and match V23.10 rankings on the synthetic academic/attendance dataset. Publication interaction and additional edge cases remain |
+| Awards | Perfect attendance requires all recorded days and 100% attendance | VERIFIED — comparative fixture excludes a pupil with an incomplete attendance record |
 | Awards | Celebration and seen state, themes and titles | PARTIAL — adapter reads/writes persisted values. Repeated celebration and cross-device selection lack live verification |
 | Documents | Photo, school, teacher, signature and dates | VERIFIED — JPEG validator and browser PDF fixture includes photo, logo, signature, date and teacher. Actual printed output pending |
 | Documents | Report drafts, publish/unpublish and owner gating | VERIFIED — SQL and scoped route; live UI still pending |
