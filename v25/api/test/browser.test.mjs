@@ -1,0 +1,166 @@
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { test } from 'node:test';
+import { createRequire } from 'node:module';
+import { chromium } from 'playwright-core';
+
+const require = createRequire(import.meta.url);
+const xlsx = require('xlsx');
+const config = require('../vercel.json');
+const staticHeaders = Object.fromEntries(config.headers[0].headers.map(({ key, value }) => [key, value]));
+const executablePath = process.env.CHROMIUM_PATH || '/usr/bin/chromium';
+const student = {
+  uid: '00000000-0000-4000-8000-000000000001',
+  nis: '01', name: 'Siswa Sintetis', kelas: '9A', role: 'student'
+};
+const another = {
+  uid: '00000000-0000-4000-8000-000000000002',
+  nis: '02', name: 'Siswa Kedua', kelas: '9B', role: 'student'
+};
+const admin = {
+  uid: '00000000-0000-4000-8000-000000000003', name: 'Admin Sintetis', role: 'admin'
+};
+const publication = { id: '01', nis: '01', status: 'published' };
+const contentTypes = {
+  js: 'text/javascript', css: 'text/css', html: 'text/html',
+  svg: 'image/svg+xml', webmanifest: 'application/manifest+json'
+};
+
+test('Chromium synthetic regression for login, refresh, private cache, and mobile navigation',
+  { skip: !existsSync(executablePath), timeout: 45000 }, async t => {
+    execFileSync(process.execPath, ['frontend/build.mjs']);
+    const browser = await chromium.launch({ executablePath, args: ['--disable-dev-shm-usage'] });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    let session = null;
+    let attendanceReads = 0;
+    let imported;
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    const accounts = { '01': student, '02': another, 'admin@example.com': admin };
+    await page.route('**/*', async route => {
+      const url = new URL(route.request().url());
+      if (url.origin !== 'https://pakkom.test') return route.abort();
+      if (!url.pathname.startsWith('/api/')) {
+        const path = url.pathname === '/' ? '/index.html' : url.pathname;
+        const extension = path.split('.').at(-1);
+        try {
+          const body = await readFile(new URL('../public' + path, import.meta.url));
+          return route.fulfill({ body, headers: staticHeaders, contentType: contentTypes[extension] || 'application/octet-stream' });
+        } catch {
+          return route.fulfill({ status: 404 });
+        }
+      }
+      const name = url.pathname.split('/').at(-1);
+      if (name === 'session') {
+        const method = route.request().method();
+        if (method === 'POST') {
+          const { identifier } = route.request().postDataJSON();
+          session = accounts[identifier];
+          return route.fulfill({ json: { signedIn: true } });
+        }
+        if (method === 'DELETE') {
+          session = null;
+          return route.fulfill({ json: { signedOut: true } });
+        }
+        return session ? route.fulfill({ json: { account: session } })
+          : route.fulfill({ status: 401, json: { error: 'Authentication required' } });
+      }
+      if (!session) return route.fulfill({ status: 401, json: { error: 'Authentication required' } });
+      const headers = { 'X-Pakkom-Account': session.uid };
+      const day = '2026-10-01';
+      const rows = {
+        records: [
+          { id: 'record1', nis: session.nis, semester: 1, scores: { ipa: 65, ips: 75 } },
+          { id: 'record2', nis: session.nis, semester: 2, scores: { ipa: 80, ips: 100 } }
+        ],
+        attendance: [{ id: day + ':' + session.nis, nis: session.nis, date: day, status: 'Hadir' }],
+        reports: session.uid === student.uid ? [publication] : []
+      };
+      if (name === 'attendance') attendanceReads++;
+      if (name === 'records' && route.request().method() === 'POST') {
+        imported = route.request().postDataJSON();
+        return route.fulfill({ headers, json: { updated: true } });
+      }
+      const json = name === 'sync' ? { versions: { attendance: '11' } }
+        : ['profiles', 'preferences', 'identity'].includes(name) ? { item: null }
+          : { items: rows[name] || [], next: null };
+      return route.fulfill({ headers, json });
+    });
+
+    async function login(identifier) {
+      await page.locator('#loginScreen:not(.hidden)').waitFor();
+      await page.locator('#loginId').fill(identifier);
+      await page.locator('#loginPassword').fill('synthetic-only');
+      await page.locator('#loginForm button[type=submit]').click();
+    }
+    async function logout() {
+      await page.evaluate(() => PakKomV25.session.signOut());
+      await page.locator('#loginScreen:not(.hidden)').waitFor();
+    }
+    async function cacheRows() {
+      return page.evaluate(async () => {
+        const request = indexedDB.open('pakkom-v25', 1);
+        const db = await new Promise(resolve => { request.onsuccess = () => resolve(request.result); });
+        const read = db.transaction('attendance').objectStore('attendance').getAll();
+        return new Promise(resolve => { read.onsuccess = () => { db.close(); resolve(read.result); }; });
+      });
+    }
+
+    await page.goto('https://pakkom.test/');
+    await login('01');
+    await page.locator('#studentHomePage:not(.hidden)').waitFor();
+    assert.match(await page.locator('#homeGreeting').textContent(), /Siswa/);
+    assert.equal(await page.locator('#homeAvg').textContent(), '90.0');
+    assert.equal(await page.locator('#homeAttendance').textContent(), '100%');
+    assert.equal(await page.locator('#homeBest').isVisible(), true);
+    assert.equal(await page.locator('#mobileNav').isVisible(), true);
+    assert.equal((await cacheRows())[0][0].nis, '01');
+    const firstReads = attendanceReads;
+    await page.reload();
+    await page.locator('#studentHomePage:not(.hidden)').waitFor();
+    assert.equal(attendanceReads, firstReads);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    await logout();
+    assert.deepEqual(await cacheRows(), []);
+    await login('02');
+    await page.locator('#studentHomePage:not(.hidden)').waitFor();
+    assert.equal((await cacheRows())[0][0].nis, '02');
+    assert.ok(attendanceReads > firstReads);
+    await logout();
+
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await login('admin@example.com');
+    await page.locator('#adminDashboardPage:not(.hidden)').waitFor();
+    assert.equal(await page.locator('#desktopNav').isVisible(), true);
+    assert.deepEqual(await cacheRows(), []);
+    for (const width of [360, 393, 768, 1366]) {
+      await page.setViewportSize({ width, height: 900 });
+      const layout = await page.evaluate(() => ({
+        width: innerWidth,
+        documentWidth: document.documentElement.scrollWidth,
+        overflow: [...document.querySelectorAll('body *')].filter(el => el.getBoundingClientRect().right > innerWidth + 1)
+          .slice(0, 8).map(el => el.id || String(el.className))
+      }));
+      assert.ok(layout.documentWidth <= layout.width + 1, JSON.stringify(layout));
+    }
+    await page.locator('#desktopNav [data-page=adminAcademic]').click();
+    await page.locator("#adminAcademicPage [data-sub=grades]").click();
+    await page.locator('#adminAcademicPage [data-sub=upload]').click();
+    const workbook = xlsx.utils.book_new();
+    xlsx.utils.book_append_sheet(workbook, xlsx.utils.json_to_sheet([
+      { NIS: '01', Nama: 'Sintetis', Kelas: '9A', Semester: '2', IPA: 87, IPS: 90 }
+    ]), 'Leger');
+    await page.locator('#gradeFile').setInputFiles({
+      name: 'sintetis.xlsx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      buffer: xlsx.write(workbook, { bookType: 'xlsx', type: 'buffer' })
+    });
+    await page.getByText(/1 baris dibaca.*1 valid/).waitFor();
+    await page.locator('#saveGradeImportBtn').click();
+    await page.getByText(/1 data berhasil disimpan/).waitFor();
+    assert.deepEqual(imported.rows, [{ nis: '01', semester: 2, scores: { ipa: 87, ips: 90 } }]);
+    assert.deepEqual(errors, []);
+  });

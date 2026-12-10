@@ -7,7 +7,7 @@ for (const file of ['style.css', 'calendar.css', 'manifest.webmanifest', 'icon.s
   'pdf-engine.js', 'progress-report.js', 'awards.js', 'template-upload-pakkom-student-analytics.xlsx']) {
   await cp(new URL(file, root), new URL(file, output));
 }
-for (const file of ['adapter.js', 'cache.js', 'reset.html', 'reset.js']) {
+for (const file of ['adapter.js', 'cache.js', 'reset.html', 'reset.js', 'v25.css']) {
   await cp(new URL(file, import.meta.url), new URL(file, output));
 }
 
@@ -25,11 +25,16 @@ await writeFile(new URL('pdf-engine.js', output), pdf.replace(
 ));
 
 let html = await readFile(new URL('index.html', root), 'utf8');
-html = html.replace(/^<script src="[^"]*firebase[^"]*"><\/script>\r?\n/gm, '')
+html = html.replace(' oncancel="event.preventDefault()"', '').replace(/^<script src="[^"]*firebase[^"]*"><\/script>\r?\n/gm, '')
+  .replace('</head>', '<link rel="stylesheet" href="/v25.css">\n</head>')
   .replace('https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js', '/chart.umd.js')
   .replace('<script src="app.js?v=23.10"></script>',
     '<script src="cache.js?v=25"></script>\n<script src="adapter.js?v=25"></script>\n<script src="app.js?v=25"></script>')
-  .replace('Email admin atau NIS', 'Email atau NIS').replace('Lupa password admin?', 'Lupa password?');
+  .replace('Email admin atau NIS', 'Email atau NIS').replace('Lupa password admin?', 'Lupa password?')
+  .replace('Tambahkan satu siswa tanpa upload Excel. Akun login, profil siswa, dan roster kehadiran dibuat otomatis.',
+    'Simpan data siswa menggunakan ID kelas. Akun masuk disiapkan melalui Neon Auth.')
+  .replace(/<label>Password Awal[\s\S]*?<\/label>/, '')
+  .replace('>Tambah Siswa</button>', '>Simpan data siswa</button>');
 await writeFile(new URL('index.html', output), html);
 
 let app = await readFile(new URL('app.js', root), 'utf8');
@@ -47,9 +52,12 @@ section('const APPS_SCRIPT_URL=', 'let records=', `let auth = PakKomV25.session,
 let currentUser = null, profile = null;`);
 section('function studentEmail(', 'function isAdmin(', '');
 section('async function init()', 'async function handleAuthState', `async function init() {
+  $('celebrationDialog').addEventListener('cancel', event => event.preventDefault());
   setBoot('Memulihkan sesi…');
   await auth.onAuthStateChanged(handleAuthState);
 }`);
+replace('    try{await auth.signOut()}catch(_){}',
+  '    showLogin();');
 replace('Profil akses belum tersedia di Firestore.', 'Profil akses belum tersedia.');
 replace('try{await auth.signInWithEmailAndPassword(email,pw)}',
   'try{await auth.signInWithEmailAndPassword(email,pw); $("loginPassword").value="";}');
@@ -73,10 +81,23 @@ replace('rows.forEach(row=>{\n      const nis=row.dataset.nis;',
   'rows.forEach(row=>{\n      if(row.dataset.locked==="1" || !row.dataset.status) return;\n      const nis=row.dataset.nis;');
 section('async function rebuildSummaries()', '/* ATTENDANCE SHARED */',
   `async function rebuildSummaries() { await loadRoleData(['studentSummaries']); }`);
-section('$("manualStudentForm")?.addEventListener', '/* SETTINGS / HELPERS */', `
-$("manualStudentForm")?.addEventListener('submit', event => {
+section('function randomStudentPassword()', '/* SETTINGS / HELPERS */', `
+$("manualStudentForm").addEventListener('submit', async event => {
   event.preventDefault();
-  msg('manualStudentMessage', 'Gunakan proses penyediaan akun Neon Auth V25.', 'error');
+  if (!isAdmin()) return;
+  const button = $('saveManualStudentBtn');
+  button.disabled = true;
+  try {
+    await PakKomV25.request('students', { method: 'POST', input: {
+      id: $('manualStudentNis').value.trim(),
+      name: $('manualStudentName').value.trim(),
+      classId: $('manualStudentClass').value.trim()
+    } });
+    await loadRoleData(['classRoster', 'studentSummaries']);
+    renderRoster();
+    msg('manualStudentMessage', 'Data siswa tersimpan.', 'success');
+  } catch (error) { msg('manualStudentMessage', error.message, 'error'); }
+  finally { button.disabled = false; }
 });
 `);
 section('async function syncRoster()', 'function renderSettings()', `
@@ -86,6 +107,49 @@ async function syncRoster() {
   return classRoster.length;
 }
 `);
+replace('const remove=e.target.closest("[data-remove-request]");if(remove)return removeAttendance({requestId:remove.dataset.removeRequest});', `
+  const evidence = e.target.closest('[data-evidence]');
+  if (evidence && isAdmin()) {
+    try {
+      const result = await PakKomV25.request('leave', { query: { evidence: evidence.dataset.evidence } });
+      const image = document.createElement('img');
+      image.alt = 'Bukti pengajuan';
+      image.style.maxWidth = '100%';
+      image.src = result.photo;
+      dialog('<h3>Bukti pengajuan</h3>');
+      $('v23Detail').append(image);
+    } catch (error) { alert(error.message); }
+    return;
+  }
+  const remove = e.target.closest('[data-remove-request]');
+  if (remove && isAdmin()) {
+    if (!confirm('Hapus pengajuan dan kehadiran yang terkait?')) return;
+    try {
+      await PakKomV25.request('leave', { method: 'DELETE', input: { id: remove.dataset.removeRequest } });
+      await refreshAttendanceViews();
+    } catch (error) { alert(error.message); }
+    return;
+  }`);
+const oldEvidence = app.match(/\$\{x\.attachmentUrl\?[^\n]+?:\"\"\}/)?.[0];
+if (!oldEvidence) throw Error('Markup bukti pengajuan V23.10 berubah');
+replace(oldEvidence, '<button class="btn ghost compact" data-evidence="${esc(x.id)}">Lihat bukti</button>');
+replace('data-helper-uid="${u.uid||u.id}" ${u.attendanceHelper===true?"checked":""}></label>',
+  'data-helper-uid="${u.uid||u.id}" ${u.attendanceHelper===true?"checked":""} ${u.active?"":"disabled"}></label><button class="btn ghost compact" data-activation="${esc(u.uid)}">${u.active?"Nonaktifkan":"Aktifkan"}</button>');
+replace('$("helperList").addEventListener("change",async e=>{', `
+$("helperList").addEventListener('click', async event => {
+  const button = event.target.closest('[data-activation]');
+  const user = users.find(item => item.uid === button?.dataset.activation);
+  if (!user || !isAdmin()) return;
+  if (!confirm(user.active ? 'Nonaktifkan akun dan cabut akses aplikasi?' : 'Aktifkan akun siswa?')) return;
+  button.disabled = true;
+  try {
+    await PakKomV25.request('accounts', { method: 'PATCH', input: { uid: user.uid, active: !user.active } });
+    await loadRoleData(['users']);
+    renderSettings();
+  } catch (error) { msg('helperMessage', error.message, 'error'); }
+  finally { button.disabled = false; }
+});
+$("helperList").addEventListener("change",async e=>{`);
 section('async function approveLeave(req)', '$("recapMonth")', `async function approveLeave(req) {
   return PakKomV25.request('leave', { method: 'PATCH', input: { id: req.id, status: 'Disetujui' } });
 }`);
@@ -101,7 +165,7 @@ section('function startLive()', 'function renderRoster()', `function startLive()
   const update = async () => {
     if (document.hidden || currentUser?.uid !== uid) return;
     try {
-      await loadRoleData(['attendance', 'leaveRequests']);
+      await Promise.all([loadRoleData(['attendance', 'leaveRequests']), loadCalendar()]);
       if (currentUser?.uid === uid) scheduleLiveRender();
     } catch (error) {
       console.warn('Sinkronisasi V25:', error.message);

@@ -16,7 +16,10 @@ export function sessionRoute(db, createAuth = managedAuth, rate = takeRateLimit)
   return route(['GET', 'POST', 'DELETE'], async (req, res) => {
     const auth = createAuth(req, res);
     if (req.method === 'DELETE') {
-      if (auth.hasCookie) authResult(await auth.sdk.signOut());
+      if (auth.hasCookie) {
+        const result = await auth.sdk.signOut();
+        if (![401, 403].includes(result.error?.status)) authResult(result);
+      }
       auth.clear();
       return res.status(200).json({ signedOut: true });
     }

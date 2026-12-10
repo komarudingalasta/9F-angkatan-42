@@ -25,7 +25,8 @@ const lists = {
     WHERE ($1::text IS NULL OR c.id = $1) AND c.id > $2 ORDER BY c.id LIMIT $3`,
   accounts: `SELECT a.auth_id::text AS id, a.auth_id AS uid, a.role, a.active, a.nis,
     s.name, s.class_id AS kelas, a.helper_class AS "attendanceHelperClass",
-    a.helper_class IS NOT NULL AS "attendanceHelper"
+    EXISTS (SELECT FROM pakkom_v25.attendance_duties d WHERE d.auth_id = a.auth_id
+      AND d.class_id = a.helper_class AND d.day = (now() AT TIME ZONE 'Asia/Jakarta')::date) AS "attendanceHelper"
     FROM pakkom_v25.accounts a LEFT JOIN pakkom_v25.students s ON s.nis = a.nis
     WHERE ($1::text IS NULL OR a.auth_id::text = $1) AND a.auth_id::text > $2
     ORDER BY a.auth_id::text LIMIT $3`,
@@ -64,8 +65,8 @@ export function resourceRoute(resource, database, createAuth = managedAuth, rate
   const methods = ['GET'];
   if (resource === 'attendance') methods.push('POST', 'DELETE');
   if (resource === 'accounts') methods.push('PATCH');
-  if (['records', 'calendar'].includes(resource)) methods.push('POST');
-  if (resource === 'leave') methods.push('POST', 'PATCH');
+  if (['records', 'calendar', 'students', 'classes', 'subjects'].includes(resource)) methods.push('POST');
+  if (resource === 'leave') methods.push('POST', 'PATCH', 'DELETE');
   if (['profiles', 'preferences', 'identity', 'coaching', 'reports', 'awards'].includes(resource)) methods.push('POST');
   if (['reports', 'awards'].includes(resource)) methods.push('DELETE');
   if (resource === 'awards') methods.push('PATCH');
@@ -76,16 +77,32 @@ export function resourceRoute(resource, database, createAuth = managedAuth, rate
     res.setHeader('X-Pakkom-Account', account.uid);
     if (resource === 'me') return res.status(200).json({ account });
     if (resource === 'sync') {
-      const { rows } = await db.query("SELECT scope, version::text FROM pakkom_v25.sync_versions WHERE scope = 'attendance'");
-      return res.status(200).json({ versions: Object.fromEntries(rows.map(row => [row.scope, row.version])) });
+      const scope = account.role === 'admin' ? 'attendance' : 'attendance:' + account.nis;
+      const { rows: [version] } = await db.query('SELECT version::text FROM pakkom_v25.sync_versions WHERE scope = $1', [scope]);
+      return res.status(200).json({ versions: { attendance: version?.version ?? '0' } });
     }
     if (resource === 'accounts' && req.method === 'PATCH') {
       requireAdmin(account);
       const input = jsonObject(req);
-      rejectUnknown(input, ['uid', 'active']);
-      if (typeof input.uid !== 'string' || !uuid.test(input.uid) || typeof input.active !== 'boolean') {
-        throw new HttpError(400, 'Invalid account update');
+      if (typeof input.uid !== 'string' || !uuid.test(input.uid)) {
+        throw new HttpError(400, 'Invalid account identifier');
       }
+      if (Object.hasOwn(input, 'day')) {
+        rejectUnknown(input, ['uid', 'day', 'helperClass']);
+        const day = date(input.day);
+        const helperClass = input.helperClass === null ? null : key(input.helperClass);
+        try {
+          await db.query('SELECT pakkom_v25.set_attendance_duty($1,$2,$3,$4)',
+            [account.uid, input.uid, day, helperClass]);
+        } catch (error) {
+          if (error.code === 'P0002') throw new HttpError(404, 'Account unavailable');
+          if (error.code === '42501') throw new HttpError(403, 'Class assignment denied');
+          throw error;
+        }
+        return res.status(200).json({ updated: true });
+      }
+      rejectUnknown(input, ['uid', 'active']);
+      if (typeof input.active !== 'boolean') throw new HttpError(400, 'Invalid account update');
       const { rows: [updated] } = await db.query('SELECT pakkom_v25.set_account_active($1,$2,$3) AS success',
         [account.uid, input.uid, input.active]);
       if (!updated.success) throw new HttpError(404, 'Account unavailable');
@@ -127,6 +144,16 @@ export function resourceRoute(resource, database, createAuth = managedAuth, rate
         throw error;
       }
     }
+    if (resource === 'leave' && req.method === 'GET' && req.query?.evidence !== undefined) {
+      rejectUnknown(req.query, ['evidence']);
+      if (typeof req.query.evidence !== 'string' || !uuid.test(req.query.evidence)) {
+        throw new HttpError(400, 'Invalid leave request');
+      }
+      const { rows: [row] } = await db.query('SELECT pakkom_v25.read_leave_evidence($1,$2) AS photo',
+        [account.uid, req.query.evidence]);
+      if (!row.photo) throw new HttpError(404, 'Evidence unavailable');
+      return res.status(200).json({ photo: row.photo });
+    }
     if (req.method !== 'GET') {
       const data = await writeWorkflow(db, account, resource, req.method, jsonObject(req));
       return res.status(200).json(data);
@@ -167,18 +194,21 @@ async function readAttendance(db, resource, account, query, limit, after) {
       return rows;
     }
   }
+  if (after && after[10] !== ':') throw new HttpError(400, 'Invalid attendance cursor');
+  const afterDay = after ? date(after.slice(0, 10)) : null;
+  const afterNis = after ? key(after.slice(11)) : null;
   const { rows } = await db.query(`SELECT a.day::text || ':' || a.nis AS id,
     a.nis, s.name, a.class_id AS kelas, a.day::text AS date, a.status, a.source,
     CASE WHEN $5::uuid IS NULL OR a.nis = $1 THEN a.note ELSE '' END AS note,
     a.locked, CASE WHEN $5::uuid IS NULL OR a.nis = $1 THEN a.leave_id END AS "leaveRequestId"
     FROM pakkom_v25.attendance a JOIN pakkom_v25.students s USING (nis)
-    WHERE ($2::date IS NULL OR a.day = $2) AND (a.day::text || ':' || a.nis) > $3
+    WHERE ($2::date IS NULL OR a.day = $2) AND ($3::date IS NULL OR (a.day, a.nis) > ($3,$7))
       AND ($6::boolean OR a.nis = $1 OR ($5::uuid IS NOT NULL AND EXISTS (
         SELECT FROM pakkom_v25.attendance_duties d WHERE d.auth_id = $5 AND d.day = a.day
           AND d.class_id = a.class_id AND a.class_id = s.class_id
           AND a.day = (now() AT TIME ZONE 'Asia/Jakarta')::date)))
-    ORDER BY id LIMIT $4`,
-  [account.nis, day, after, limit + 1, duty ? account.uid : null, account.role === 'admin']);
+    ORDER BY a.day, a.nis LIMIT $4`,
+  [account.nis, day, afterDay, limit + 1, duty ? account.uid : null, account.role === 'admin', afterNis]);
   return rows;
 }
 
@@ -201,12 +231,26 @@ async function writeWorkflow(db, account, resource, method, input) {
       return row;
     }
     requireAdmin(account);
-    if (resource === 'leave') {
+    if (resource === 'leave' && method === 'DELETE') {
+      rejectUnknown(input, ['id']);
+      if (typeof input.id !== 'string' || !uuid.test(input.id)) throw new HttpError(400, 'Invalid leave request');
+      await db.query('SELECT pakkom_v25.delete_leave($1,$2)', [account.uid, input.id]);
+    } else if (resource === 'leave') {
       rejectUnknown(input, ['id', 'status']);
       if (!uuid.test(input.id || '') || !['Disetujui', 'Ditolak'].includes(input.status)) {
         throw new HttpError(400, 'Invalid leave decision');
       }
       await db.query('SELECT pakkom_v25.decide_leave($1,$2,$3)', [account.uid, input.id, input.status]);
+    } else if (['students', 'classes', 'subjects'].includes(resource)) {
+      rejectUnknown(input, resource === 'students' ? ['id', 'name', 'classId'] : ['id', 'name']);
+      const id = key(input.id);
+      if (typeof input.name !== 'string' || input.name.length > 160 || !input.name.trim()
+          || (resource === 'subjects' && !/^[a-z0-9_]{1,64}$/.test(id))) {
+        throw new HttpError(400, 'Invalid roster data');
+      }
+      const classId = resource === 'students' ? key(input.classId) : null;
+      const kind = { students: 'student', classes: 'class', subjects: 'subject' }[resource];
+      await db.query('SELECT pakkom_v25.save_roster($1,$2,$3,$4,$5)', [account.uid, kind, id, input.name.trim(), classId]);
     } else if (resource === 'calendar') {
       rejectUnknown(input, ['rows', 'settings']);
       if (input.settings) {

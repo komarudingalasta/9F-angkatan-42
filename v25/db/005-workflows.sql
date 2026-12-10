@@ -35,6 +35,7 @@ DECLARE
 BEGIN
   PERFORM 1 FROM pakkom_v25.accounts WHERE auth_id = actor_id AND active AND role = 'admin' FOR SHARE;
   IF NOT FOUND THEN RAISE insufficient_privilege; END IF;
+  PERFORM pg_advisory_xact_lock_shared(2501);
   SELECT * INTO STRICT request FROM pakkom_v25.leave_requests WHERE id = request_id FOR UPDATE;
   IF decision NOT IN ('Disetujui', 'Ditolak') THEN RAISE check_violation; END IF;
   IF request.status = decision THEN RETURN; END IF;
@@ -57,7 +58,7 @@ BEGIN
     )
     SELECT (SELECT count(*) FROM days), (SELECT count(*) FROM saved) INTO active_days, days_written;
     IF active_days = 0 OR days_written <> active_days THEN RAISE check_violation; END IF;
-    INSERT INTO pakkom_v25.sync_versions AS current (scope, version) VALUES ('attendance', 1)
+    INSERT INTO pakkom_v25.sync_versions AS current (scope, version) VALUES ('attendance', 1), ('attendance:' || request.nis, 1)
       ON CONFLICT (scope) DO UPDATE SET version = current.version + 1;
   END IF;
   UPDATE pakkom_v25.leave_requests SET status = decision WHERE id = request_id;
@@ -69,6 +70,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
   PERFORM 1 FROM pakkom_v25.accounts WHERE auth_id = actor_id AND active AND role = 'admin' FOR SHARE;
   IF NOT FOUND THEN RAISE insufficient_privilege; END IF;
+  PERFORM pg_advisory_xact_lock(2501);
   DELETE FROM pakkom_v25.school_days d USING jsonb_to_recordset(changes->'rows') AS row(day date, kind text)
     WHERE d.day = row.day AND row.kind IS NULL;
   INSERT INTO pakkom_v25.school_days(day, kind, note)
@@ -81,6 +83,21 @@ BEGIN
   INSERT INTO pakkom_v25.audit_log(actor, action, target)
     VALUES (actor_id, 'calendar.save', 'school_calendar');
 END $$;
+
+CREATE FUNCTION refresh_academic_summaries() RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  DELETE FROM pakkom_v25.student_summaries;
+  INSERT INTO pakkom_v25.student_summaries(nis, semester, position, cohort_size)
+    WITH averages AS (
+      SELECT r.nis, r.semester, s.class_id, avg(r.score) AS average
+      FROM pakkom_v25.academic_records r JOIN pakkom_v25.students s USING (nis)
+      GROUP BY r.nis, r.semester, s.class_id
+    )
+    SELECT nis, semester, row_number() OVER (PARTITION BY class_id, semester ORDER BY average DESC, nis),
+      count(*) OVER (PARTITION BY class_id, semester) FROM averages;
+END $$;
+REVOKE ALL ON FUNCTION refresh_academic_summaries() FROM PUBLIC;
 
 CREATE FUNCTION save_academic(actor_id uuid, changes jsonb) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
@@ -98,15 +115,7 @@ BEGIN
     SELECT row.nis, row.semester, score.key, score.value::numeric
     FROM jsonb_to_recordset(changes) AS row(nis text, semester smallint, scores jsonb)
     CROSS JOIN LATERAL jsonb_each(row.scores) score;
-  DELETE FROM pakkom_v25.student_summaries;
-  INSERT INTO pakkom_v25.student_summaries(nis, semester, position, cohort_size)
-    WITH averages AS (
-      SELECT r.nis, r.semester, s.class_id, avg(r.score) AS average
-      FROM pakkom_v25.academic_records r JOIN pakkom_v25.students s USING (nis)
-      GROUP BY r.nis, r.semester, s.class_id
-    )
-    SELECT nis, semester, row_number() OVER (PARTITION BY class_id, semester ORDER BY average DESC, nis),
-      count(*) OVER (PARTITION BY class_id, semester) FROM averages;
+  PERFORM pakkom_v25.refresh_academic_summaries();
   INSERT INTO pakkom_v25.audit_log(actor, action, target)
     VALUES (actor_id, 'academic.save', jsonb_array_length(changes)::text);
 END $$;

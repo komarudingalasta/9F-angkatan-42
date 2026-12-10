@@ -87,6 +87,7 @@ DECLARE
   student_class text;
   previous_source text;
 BEGIN
+  PERFORM pg_advisory_xact_lock_shared(2501);
   SELECT * INTO actor FROM pakkom_v25.accounts WHERE auth_id = actor_id AND active FOR SHARE;
   IF NOT FOUND THEN RAISE insufficient_privilege; END IF;
   SELECT class_id INTO student_class FROM pakkom_v25.students WHERE nis = student_nis FOR UPDATE;
@@ -124,7 +125,8 @@ BEGIN
     (actor_id, CASE WHEN new_status IS NULL THEN 'attendance.delete' ELSE 'attendance.save' END,
       student_nis || ':' || attendance_day::text);
   INSERT INTO pakkom_v25.sync_versions AS current (scope, version)
-    VALUES ('attendance', 1) ON CONFLICT (scope) DO UPDATE SET version = current.version + 1;
+    VALUES ('attendance', 1), ('attendance:' || student_nis, 1)
+    ON CONFLICT (scope) DO UPDATE SET version = current.version + 1;
 END $$;
 
 REVOKE ALL ON FUNCTION resolve_student_login(text), school_day_kind(date), take_rate_limit(text,integer), set_account_active(uuid,uuid,boolean),

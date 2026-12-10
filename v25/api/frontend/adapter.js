@@ -163,7 +163,7 @@
             if (name === 'users' && id === account?.uid) {
               const documentIdentity = account.role === 'admin' ? (await request('identity')).item : undefined;
               return doc(name, id, {
-                ...account, documentIdentity, attendanceHelper: Boolean(account.helper_class), attendanceHelperClass: account.helper_class
+                ...account, documentIdentity, attendanceHelperClass: account.helper_class
               });
             }
             const snapshot = await collection(name).get();
@@ -240,6 +240,11 @@
       }
       if (name === 'studentCelebrations' && id === account.uid) {
         return request('preferences', { method: 'POST', input: value });
+      }
+      if (name === 'users' && typeof value?.attendanceHelper === 'boolean') {
+        const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Jakarta' }).format(new Date());
+        return request('accounts', { method: 'PATCH', input: { uid: id, day,
+          helperClass: value.attendanceHelper ? value.attendanceHelperClass : null } });
       }
       if (name === 'users' && id === account.uid && value?.documentIdentity) {
         return request('identity', { method: 'POST', input: value.documentIdentity });

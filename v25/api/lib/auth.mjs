@@ -77,7 +77,10 @@ export async function resolveAccount(db, auth) {
 export async function loadAccount(db, id, issuedAt, expiresAt = null) {
   const { rows: [account] } = await db.query(`
     SELECT a.auth_id AS uid, a.role, a.nis, a.active, a.helper_class, a.session_not_before,
-      s.name, s.class_id AS kelas
+      s.name, s.class_id AS kelas,
+      EXISTS (SELECT FROM pakkom_v25.attendance_duties d
+        WHERE d.auth_id = a.auth_id AND d.class_id = a.helper_class
+        AND d.day = (now() AT TIME ZONE 'Asia/Jakarta')::date) AS "attendanceHelper"
     FROM pakkom_v25.accounts a
     LEFT JOIN pakkom_v25.students s ON s.nis = a.nis
     WHERE a.auth_id = $1

@@ -112,3 +112,46 @@ test('profile write is self-only and deactivation blocks privileged routines', a
   assert.equal(row.active, true);
   assert.ok(row.session_not_before);
 });
+
+test('published documents are visible only to their owner and can be withdrawn', async () => {
+  const payload = JSON.stringify({ person: { name: 'Synthetic' }, status: 'ignored' });
+  await db.query('SELECT pakkom_v25.save_document($1,$2,$3,$4)', [admin, 'report.publish', '02', payload]);
+  const { resourceRoute } = await import('../lib/resources.mjs');
+  async function reports(id) {
+    const authorized = () => ({ hasCookie: true, sdk: {
+      async getSession() {
+        return { data: {
+          user: { id }, session: { userId: id, createdAt: new Date().toISOString(),
+            expiresAt: new Date(Date.now() + 60000).toISOString() }
+        } };
+      }
+    } });
+    let response;
+    await resourceRoute('reports', () => db, authorized, async () => {})({ method: 'GET' }, {
+      setHeader() {},
+      status(code) { assert.equal(code, 200); return this; },
+      json(data) { response = data; }
+    });
+    return response.items;
+  }
+  assert.deepEqual(await reports(helper), []);
+  assert.equal((await reports(other))[0].status, 'published');
+  await db.query('SELECT pakkom_v25.save_document($1,$2,$3,$4)', [admin, 'report.withdraw', '02', '{}']);
+  assert.deepEqual(await reports(other), []);
+  assert.equal((await reports(admin))[0].status, 'draft');
+});
+
+test('admin alone can assign daily duty and retrieve third-party leave evidence', async () => {
+  await assert.rejects(db.query('SELECT pakkom_v25.set_attendance_duty($1,$2,$3,$4)',
+    [helper, other, today, '9A']), { code: '42501' });
+  await assert.rejects(db.query('SELECT pakkom_v25.set_attendance_duty($1,$2,$3,$4)',
+    [admin, other, today, '9B']), { code: '42501' });
+  await db.query('SELECT pakkom_v25.set_attendance_duty($1,$2,$3,$4)', [admin, other, tomorrow, '9A']);
+  const { rows: [request] } = await db.query("SELECT id FROM pakkom_v25.leave_requests WHERE nis = '02'");
+  const evidence = actor => db.query('SELECT pakkom_v25.read_leave_evidence($1,$2) AS photo', [actor, request.id]);
+  assert.equal((await evidence(helper)).rows[0].photo, null);
+  assert.match((await evidence(admin)).rows[0].photo, /^data:image\/jpeg;base64,/);
+  await db.query('SELECT pakkom_v25.delete_leave($1,$2)', [admin, request.id]);
+  assert.equal((await evidence(other)).rows[0].photo, null);
+  assert.equal((await db.query('SELECT 1 FROM pakkom_v25.attendance WHERE leave_id = $1', [request.id])).rows.length, 0);
+});
