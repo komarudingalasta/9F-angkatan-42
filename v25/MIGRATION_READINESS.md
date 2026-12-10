@@ -15,9 +15,9 @@
 | 1 | Mandatory V23.10 parity | NOT VERIFIED | [Feature matrix](FEATURE_PARITY.md) |
 | 2 | No critical regressions in release workflow | NOT VERIFIED | Complete missing workflow/UAT scenarios |
 | 3 | Full Neon backend operating | PASS | Vercel Singapore `/api/ready` 200 using the pooled `pakkom_v25_runtime` with TLS verification enabled. Signed-in data workflows tracked separately |
-| 4 | Managed Neon Auth functioning | BLOCKED | Trusted dev origin verified. A successful managed login with an approved synthetic identity is still required |
+| 4 | Managed Neon Auth functioning | BLOCKED | Trusted dev origin, reset email receipt, and operator password activation verified. Successful live managed admin login is still required |
 | 5 | Actual admin and student/NIS login | BLOCKED | Live identity fixtures and login smoke |
-| 6 | School activation and recovery | BLOCKED | Owner-approved managed identity approach and recovery UAT |
+| 6 | School activation and recovery | BLOCKED | Operator password activation proved; school-issued identity approach and supervised student recovery UAT remain open |
 | 7 | Live session management | BLOCKED | Test expiry, revocation, reset and account transition |
 | 8 | Admin/student/duty authorization | NOT VERIFIED | Local API/SQL tests complete for representative cases; actual deployed matrix pending |
 | 9 | No unresolved Critical/High security gates | NOT VERIFIED | Local/cat checks complete; live review pending |

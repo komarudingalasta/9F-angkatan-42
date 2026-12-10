@@ -50,8 +50,9 @@ export function developmentClient(fetcher = fetch) {
 
 export async function operatorInput(args) {
   if (process.stdin.isTTY) {
-    const [action, operatorEmail, operatorId, ...emails] = args;
-    if (action !== 'inspect') throw new Error('interactive-action-must-be-inspect');
+    const [action, operatorEmail, operatorId, ...values] = args;
+    if (!['inspect', 'create-student', 'reset-student'].includes(action)) throw new Error('invalid-interactive-action');
+    if (action !== 'inspect' && values.length !== 2) throw new Error('interactive-fixture-email-and-name-or-uuid-required');
     const prompt = createInterface({
       input: process.stdin,
       output: new Writable({ write(_chunk, _encoding, callback) { callback(); } }),
@@ -59,16 +60,24 @@ export async function operatorInput(args) {
     });
     let verificationCode;
     let operatorPassword;
+    let password;
     try {
       process.stderr.write('Kode verifikasi operator (kosong jika sudah terverifikasi): ');
       verificationCode = await prompt.question('');
       process.stderr.write('\nPassword operator: ');
       operatorPassword = await prompt.question('');
+      if (action !== 'inspect') {
+        process.stderr.write('\nPassword unik sementara untuk akun uji: ');
+        password = await prompt.question('');
+      }
       process.stderr.write('\n');
     } finally {
       prompt.close();
     }
-    return { action, operatorEmail, operatorId, emails, operatorPassword, verificationCode };
+    const input = { action, operatorEmail, operatorId, operatorPassword, verificationCode };
+    if (action === 'inspect') return { ...input, emails: values };
+    const [email, detail] = values;
+    return { ...input, email, password, ...(action === 'create-student' ? { name: detail } : { targetId: detail }) };
   }
   const chunks = [];
   let size = 0;

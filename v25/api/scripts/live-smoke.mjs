@@ -5,6 +5,7 @@ const origin = new URL(env.PAKKOM_DEV_ORIGIN);
 assert.equal(origin.protocol, 'https:');
 assert.equal(origin.href, origin.origin + '/');
 assert.equal(origin.origin, env.PAKKOM_CONFIRMED_DEV_ORIGIN);
+assert.equal(origin.origin, 'https://pakkom-student-analytics-v25.vercel.app', 'Only the isolated V25 dev alias is allowed');
 assert.notEqual(origin.origin, env.PAKKOM_PRODUCTION_ORIGIN);
 assert.ok(env.PAKKOM_PRODUCTION_ORIGIN, 'Production origin is required as an exclusion');
 
@@ -35,6 +36,15 @@ await checkStatus('/api/v1/accounts', 403, { method: 'PATCH', body: {}, from: 'h
 
 if (env.PAKKOM_SMOKE_TRANSPORT_ONLY === '1') process.exit(0);
 
+function sessionCookie(response) {
+  const header = response.headers.getSetCookie().find(value => value.startsWith('__Secure-neon-auth.session_token='));
+  assert.ok(header, 'Managed session cookie missing');
+  for (const flag of [/;\s*Secure/i, /;\s*HttpOnly/i, /;\s*SameSite=Strict/i]) {
+    assert.ok(flag.test(header), 'Missing security flag on managed session cookie');
+  }
+  return header.split(';', 1)[0];
+}
+
 const loginRequest = (identifier, password) => ({ method: 'POST', body: { action: 'login', identifier, password } });
 const inactive = env.PAKKOM_SMOKE_INACTIVE_ID;
 const inactivePassword = env.PAKKOM_SMOKE_INACTIVE_PASSWORD;
@@ -52,17 +62,38 @@ for (const role of ['admin', 'student']) {
   if (role === 'student') assert.match(identifier, /^\d{1,32}$/);
   await checkStatus('/api/v1/session', 401, loginRequest(identifier, password + '-wrong'));
   const login = await checkStatus('/api/v1/session', 200, loginRequest(identifier, password));
-  const header = login.headers.getSetCookie().find(value => value.startsWith('__Secure-neon-auth.session_token='));
-  assert.ok(header, 'Managed session cookie missing');
-  for (const flag of [/;\s*Secure/i, /;\s*HttpOnly/i, /;\s*SameSite=Strict/i]) {
-    assert.ok(flag.test(header), 'Missing security flag on managed session cookie');
-  }
-  const cookie = header.split(';', 1)[0];
+  const cookie = sessionCookie(login);
   try {
     const profile = await (await checkStatus('/api/v1/me', 200, { cookie })).json();
     assert.equal(profile.account.role, role);
     const restored = await (await checkStatus('/api/v1/session', 200, { cookie })).json();
     assert.equal(restored.account.uid, profile.account.uid);
+    if (role === 'admin' && env.PAKKOM_SMOKE_ACTIVATION_FLOW === '1') {
+      const uid = env.PAKKOM_SMOKE_INACTIVE_UID;
+      assert.equal(inactive, '990025004', 'Activation smoke may only change the fourth synthetic student');
+      assert.match(uid || '', /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i);
+      const activate = active => checkStatus('/api/v1/accounts', 200, {
+        method: 'PATCH', cookie, body: { uid, active }
+      });
+      const accounts = await (await checkStatus('/api/v1/accounts', 200, { cookie })).json();
+      const fixture = accounts.items?.find(account => account.uid === uid);
+      assert.ok(fixture?.nis === inactive && fixture.active === false && fixture.role === 'student' && fixture.kelas === 'rc2-synthetic-2',
+        'Synthetic inactive fixture is missing from the current account page');
+      let staleCookie;
+      try {
+        await activate(true);
+        staleCookie = sessionCookie(await checkStatus('/api/v1/session', 200, loginRequest(inactive, inactivePassword)));
+        const activated = await (await checkStatus('/api/v1/me', 200, { cookie: staleCookie })).json();
+        assert.equal(activated.account.uid, uid);
+        await activate(false);
+        await checkStatus('/api/v1/me', 403, { cookie: staleCookie });
+        await activate(true);
+        await checkStatus('/api/v1/me', 401, { cookie: staleCookie });
+      } finally {
+        await activate(false);
+        if (staleCookie) await checkStatus('/api/v1/session', 200, { method: 'DELETE', cookie: staleCookie });
+      }
+    }
     if (role === 'student') {
       await checkStatus('/api/v1/audit', 403, { cookie });
       await checkStatus('/api/v1/records?nis=unrelated', 400, { cookie });

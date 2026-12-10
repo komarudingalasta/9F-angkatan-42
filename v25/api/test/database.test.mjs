@@ -249,8 +249,23 @@ test('synthetic live seed pins four verified mappings and rolls back invalid col
     /verified/);
   await db.exec('RESET ROLE');
   try {
-    await seed(db, fixtures);
-    await seed(db, fixtures);
+    const managedRows = [
+      { id: fixtures.admin, role: 'user', verified: true, password_set: true },
+      ...fixtures.roster.map(item => ({ id: item.uuid, email: item.email, role: 'user', verified: true, password_set: true }))
+    ];
+    const operator = { query(sql, binds) {
+      if (sql.includes('FROM neon_auth."user"')) {
+        assert.deepEqual(binds, [[fixtures.admin, ...fixtures.roster.map(item => item.uuid)]]);
+        return { rows: managedRows };
+      }
+      return db.query(sql, binds);
+    } };
+    managedRows[1].email = 'different@fixture.school.edu';
+    await assert.rejects(seed(operator, fixtures, { verifyManaged: true }), /verification mismatch/);
+    assert.equal((await db.query("SELECT count(*)::int AS count FROM pakkom_v25.students WHERE nis LIKE '990025%'")).rows[0].count, 0);
+    managedRows[1].email = fixtures.roster[0].email;
+    await seed(operator, fixtures, { verifyManaged: true });
+    await seed(operator, fixtures, { verifyManaged: true });
     const { rows: [count] } = await db.query(`SELECT count(*)::int AS pupils,
       count(*) FILTER (WHERE active)::int AS active
       FROM pakkom_v25.accounts WHERE nis LIKE '990025%'`);
