@@ -1,0 +1,15 @@
+# V25.0 RC1 QA
+
+Final automated run passed **24/24** with zero failures and zero skipped tests. Production build passed. Production dependency audit reported zero vulnerabilities.
+
+| Test type | Environment and scope |
+| --- | --- |
+| Unit/mock API | Node.js 24, synthetic cookies and managed SDK transport. Configuration, health/readiness mocks, authorization, origin checks, validation, parameter bindings and managed password change contract |
+| Database integration | Disposable PostgreSQL WASM using migrations 001–008. Actual constraints, least privilege, correction atomicity, protected approvals and publication ownership |
+| Browser | Chromium with synthetic API. Admin/student, navigation, cache isolation and refresh, Excel with blank plus zero, 320/360/393/430/768/1024/1366/1920 px. PDF report and all eight certificate categories. Poppler text extraction checked bounding boxes inside representative A4 pages |
+| Migration | Clean and invalid datasets, interruption/resume, unchanged re-import, transaction rollback, content tamper and mocked Firestore export discovery |
+| Performance | [Local benchmark](PERFORMANCE_REPORT.md), no cloud load |
+| Live catalog | Existing Neon branch PostgreSQL 18.7, 21 tables, effective ACL confirmed. No Vercel deployment or actual managed user login verified |
+| Physical devices | BLOCKED pending iOS, Android and desktop print UAT |
+
+Run `npm test`, `npm run build`, and `npm audit --omit=dev --audit-level=high` from `v25/api`. Chromium is supplied by `CHROMIUM_PATH` or `/usr/bin/chromium`; optional Poppler text bounds execute when `/usr/bin/pdftotext` is present.

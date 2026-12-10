@@ -53,3 +53,40 @@ test('failed source batch rolls back all writes and ledger rows', async t => {
     (SELECT count(*)::int FROM pakkom_migration.ledger) AS ledger`);
   assert.deepEqual(count, { students: 0, ledger: 0 });
 });
+
+test('read-only Firestore export discovers subcollections, pages documents and preserves timestamp metadata', async () => {
+  const { exportFirestore } = await import('../../migration/export.mjs');
+  const readTime = '2026-08-14T01:00:00Z';
+  const root = '/v1/projects/fixture-only/databases/(default)/documents';
+  const calls = [];
+  const result = await exportFirestore({ project: 'fixture-only', source: 'fixture', token: 'test-token', readTime,
+    fetcher: async (url, options) => {
+      calls.push(url.href);
+      assert.equal(url.hostname, 'firestore.googleapis.com');
+      assert.equal(options.redirect, 'error');
+      if (options.method === 'POST') {
+        assert.equal(JSON.parse(options.body).readTime, readTime);
+        return Response.json({ collectionIds: url.pathname === root + ':listCollectionIds' ? ['extras']
+          : url.pathname === root + '/extras/001:listCollectionIds' ? ['child'] : [] });
+      }
+      assert.equal(url.searchParams.get('readTime'), readTime);
+      if (url.pathname === root + '/extras' && !url.searchParams.has('pageToken')) {
+        return Response.json({ documents: [{
+          name: root + '/extras/001', updateTime: readTime, createTime: readTime,
+          fields: { count: { integerValue: '5' }, reference: { referenceValue: 'legacy-ref' } }
+        }], nextPageToken: 'page-2' });
+      }
+      if (url.pathname === root + '/extras/001/child') {
+        return Response.json({ documents: [{
+          name: root + '/extras/001/child/nested', updateTime: readTime,
+          fields: { created: { timestampValue: readTime } }
+        }] });
+      }
+      return Response.json({});
+    } });
+  assert.equal(result.data.extras[0].data.count, 5);
+  assert.deepEqual(result.data.extras[0].data.reference, { referenceValue: 'legacy-ref' });
+  assert.equal(result.data['extras/001/child'][0].data.created, readTime);
+  assert.equal(result.metadata['extras/001'].createdAt, readTime);
+  assert.ok(calls.some(url => url.includes('pageToken=page-2')));
+});

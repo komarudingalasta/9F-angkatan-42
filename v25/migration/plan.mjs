@@ -40,7 +40,7 @@ function timestamp(value) {
   return instant != null && Number.isFinite(new Date(instant).getTime()) ? new Date(instant).toISOString() : null;
 }
 
-export function createPlan({ data, identities = {}, attachments = {}, source }) {
+export function createPlan({ data, identities = {}, attachments = {}, metadata = {}, readTime = null, source }) {
   requireValue(typeof source === 'string' && /^[\w.-]{1,100}$/.test(source), 'invalid-source');
   requireValue(data && typeof data === 'object', 'invalid-export');
   for (const name of collections) requireValue(Array.isArray(data[name]), 'missing-collection:' + name);
@@ -91,7 +91,8 @@ export function createPlan({ data, identities = {}, attachments = {}, source }) 
       const { id, data: d } = doc;
       const ref = collection + '/' + id;
       const rows = [];
-      const outcome = { collection, id, digest: checksum(d), status: 'mapped', rows, legacy: d };
+      const outcome = { collection, id, digest: checksum([d, Object.hasOwn(metadata, ref) ? metadata[ref] : null]), status: 'mapped', rows,
+        legacy: { data: d, metadata: Object.hasOwn(metadata, ref) ? metadata[ref] : null } };
       const nis = String(d.nis ?? id);
       try {
         requireValue(!seen.has(ref), 'duplicate-source-id');
@@ -248,5 +249,5 @@ export function createPlan({ data, identities = {}, attachments = {}, source }) 
       plan.push(outcome);
     }
   }
-  return { source, digest: checksum([source, data, identities, attachments]), records: plan };
+  return { source, digest: checksum([source, data, identities, attachments, metadata, readTime]), records: plan };
 }

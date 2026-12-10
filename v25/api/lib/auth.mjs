@@ -43,11 +43,11 @@ export function managedAuth(req, res) {
   return { sdk, origin, clear, commit: () => { if (seen.length) res.setHeader('Set-Cookie', [...seen]); }, hasCookie: Boolean(parseCookieValue(cookies, NEON_AUTH_SESSION_COOKIE_NAME)) };
 }
 
-export async function takeRateLimit(db, res, kind, key) {
+export async function takeRateLimit(db, res, kind, key, maxHits = 180) {
   const bucket = createHmac('sha256', authSecret()).update(key).digest('hex');
   const { rows: [row] } = await db.query(
     'SELECT pakkom_v25.take_rate_limit($1, $2) AS allowed',
-    [`${kind}:${bucket}`, kind === 'auth' ? 15 : 180]
+    [`${kind}:${bucket}`, maxHits]
   );
   if (!row.allowed) {
     res.setHeader('Retry-After', '60');

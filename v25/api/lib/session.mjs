@@ -37,7 +37,8 @@ export function sessionRoute(db, createAuth = managedAuth, rate = takeRateLimit)
       if ((!validEmail(identifier) && !nis) || (login && !validPassword(input.password))) {
         throw new HttpError(400, 'Identitas atau password tidak valid');
       }
-      await rate(db(), res, 'auth', clientIp(req));
+      await rate(db(), res, 'auth', 'ip:' + clientIp(req), 120);
+      await rate(db(), res, 'auth', (login ? 'login:' : 'recovery:') + identifier.toLowerCase(), login ? 8 : 3);
       if (input.action === 'request-reset') {
         const result = await auth.sdk.requestPasswordReset({ email: input.email, redirectTo: `${auth.origin}/reset.html` });
         if (result.error?.status >= 500 || result.error?.status === 429) authResult(result);
@@ -68,10 +69,24 @@ export function sessionRoute(db, createAuth = managedAuth, rate = takeRateLimit)
           || !validPassword(input.password) || input.password.length < 8) {
         throw new HttpError(400, 'Token atau password tidak valid');
       }
-      await rate(db(), res, 'auth', clientIp(req));
+      await rate(db(), res, 'auth', 'reset-ip:' + clientIp(req), 15);
       authResult(await auth.sdk.resetPassword({ token: input.token, newPassword: input.password }));
       auth.clear();
       return res.status(200).json({ reset: true });
+    }
+    if (input.action === 'change-password') {
+      rejectUnknown(input, ['action', 'currentPassword', 'newPassword']);
+      if (!validPassword(input.currentPassword) || !validPassword(input.newPassword)
+          || input.newPassword.length < 12 || input.currentPassword === input.newPassword) {
+        throw new HttpError(400, 'Gunakan password baru minimal 12 karakter.');
+      }
+      const account = await resolveAccount(db(), auth);
+      await rate(db(), res, 'auth', 'password:' + account.uid, 5);
+      authResult(await auth.sdk.changePassword({
+        currentPassword: input.currentPassword, newPassword: input.newPassword, revokeOtherSessions: true
+      }));
+      auth.commit();
+      return res.status(200).json({ changed: true });
     }
     if (input.action === 'revoke-others') {
       rejectUnknown(input, ['action']);

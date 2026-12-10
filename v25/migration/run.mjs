@@ -18,9 +18,15 @@ export async function localDatabase() {
 }
 
 if (process.argv[1] && import.meta.url === new URL(process.argv[1], 'file:').href) {
-  const [, , mode, input, output] = process.argv;
-  if (!['plan', 'rehearse'].includes(mode) || !input || !output) throw new Error('Usage: node run.mjs plan|rehearse export.json report.json');
-  const plan = createPlan(JSON.parse(await readFile(input, 'utf8')));
+  const [, , mode, input, output, identityFile, attachmentFile] = process.argv;
+  if (!['plan', 'rehearse'].includes(mode) || !input || !output) {
+    throw new Error('Usage: node run.mjs plan|rehearse export.json report.json [identities.json] [attachments.json]');
+  }
+  const read = async path => JSON.parse(await readFile(path, 'utf8'));
+  const bundle = await read(input);
+  if (identityFile) bundle.identities = await read(identityFile);
+  if (attachmentFile) bundle.attachments = await read(attachmentFile);
+  const plan = createPlan(bundle);
   let report = { source: plan.source, digest: plan.digest, collections: inventory(plan) };
   if (mode === 'rehearse') {
     const db = await localDatabase();

@@ -7,7 +7,7 @@ for (const file of ['style.css', 'calendar.css', 'manifest.webmanifest', 'icon.s
   'pdf-engine.js', 'progress-report.js', 'awards.js', 'template-upload-pakkom-student-analytics.xlsx']) {
   await cp(new URL(file, root), new URL(file, output));
 }
-for (const file of ['adapter.js', 'cache.js', 'reset.html', 'reset.js', 'v25.css']) {
+for (const file of ['adapter.js', 'cache.js', 'reset.html', 'reset.js', 'v25.css', 'settings.js']) {
   await cp(new URL(file, import.meta.url), new URL(file, output));
 }
 
@@ -29,7 +29,7 @@ html = html.replace(' oncancel="event.preventDefault()"', '').replace(/^<script 
   .replace('</head>', '<link rel="stylesheet" href="/v25.css">\n</head>')
   .replace('https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js', '/chart.umd.js')
   .replace('<script src="app.js?v=23.10"></script>',
-    '<script src="cache.js?v=25"></script>\n<script src="adapter.js?v=25"></script>\n<script src="app.js?v=25"></script>')
+    '<script src="cache.js?v=25"></script>\n<script src="adapter.js?v=25"></script>\n<script src="app.js?v=25"></script>\n<script src="settings.js?v=25"></script>')
   .replace('Email admin atau NIS', 'Email atau NIS').replace('Lupa password admin?', 'Lupa password?')
   .replace('Tambahkan satu siswa tanpa upload Excel. Akun login, profil siswa, dan roster kehadiran dibuat otomatis.',
     'Simpan data siswa menggunakan ID kelas. Akun masuk disiapkan melalui Neon Auth.')
@@ -65,6 +65,19 @@ replace('const email=id.includes("@")?id:studentEmail(id);', 'const email=id;');
 
 replace('Reset password siswa dilakukan oleh admin.', 'Masukkan email akun Anda.');
 replace('Email reset password sudah dikirim.', 'Jika email terdaftar, tautan reset akan dikirim.');
+replace('const vals=Object.values(r?.scores||{}).map(Number).filter(Number.isFinite);',
+  'const vals=Object.values(r?.scores||{}).filter(value => value !== null && value !== undefined && String(value).trim() !== "").map(Number).filter(Number.isFinite);');
+replace('const n=Number(row[k]);if(Number.isFinite(n))scores[normalizeScoreKey(k)]=n',
+  'const raw=row[k], key=normalizeScoreKey(k);if(raw==null || String(raw).trim()==="" || !key)return;const n=typeof raw==="number"||typeof raw==="string"?Number(raw):NaN;if(!Number.isFinite(n)||n<0||n>100)throw Error("Nilai di luar rentang 0–100 pada "+k);if(Object.hasOwn(scores,key))throw Error("Kolom mata pelajaran duplikat: "+k);scores[key]=n');
+replace('const m={};Object.keys(row)', 'const m=Object.create(null);Object.keys(row)');
+replace('const scores={};Object.keys(row)', 'const scores=Object.create(null);Object.keys(row)');
+section('function titlePreference(value)', 'function activeTitle',
+  'function titlePreference() { return celebrationState?.title || ""; }');
+replace('titlePreference(id);if(color===t){renderStudentTheme();return;}await saveCelebration(color,[]);',
+  'await saveCelebration(color,[],id);');
+replace('async function saveCelebration(theme,ids)', 'async function saveCelebration(theme,ids,title=titlePreference())');
+replace('const next={theme,seen:', 'const next={theme,title,seen:');
+replace("celebrationState={theme:data.theme||'',seen:", 'celebrationState={theme:data.theme||"",title:data.title||"",seen:');
 section('let quotaPauseUntil=', 'async function loadRoleData(', `async function fetchCollection(label, queryRef) {
   const snap = await queryRef.get();
   return snap.docs.map(doc => ({ id: doc.id, ...doc.data(), ...(label === 'users' ? { uid: doc.id } : {}) }));
@@ -180,8 +193,11 @@ section('    const attachment=await uploadEvidence(', '    $("leaveModal").class
 `);
 section('function startLive()', 'function renderRoster()', `function startLive() {
   const uid = currentUser.uid;
+  const initialDay = today();
+  const nextMidnight = Date.parse(initialDay + 'T17:00:00Z');
   const update = async () => {
     if (document.hidden || currentUser?.uid !== uid) return;
+    if (today() !== initialDay) { location.reload(); return; }
     try {
       await Promise.all([loadRoleData(['attendance', 'leaveRequests']), loadCalendar()]);
       if (currentUser?.uid === uid) scheduleLiveRender();
@@ -190,7 +206,11 @@ section('function startLive()', 'function renderRoster()', `function startLive()
     }
   };
   document.addEventListener('visibilitychange', update);
-  liveStops.push(() => document.removeEventListener('visibilitychange', update));
+  const midnight = setTimeout(update, Math.max(1, nextMidnight - Date.now() + 100));
+  liveStops.push(() => {
+    clearTimeout(midnight);
+    document.removeEventListener('visibilitychange', update);
+  });
   if (profile.attendanceHelper) loadHelperRoster().then(renderHelperNotes).catch(() => {});
 }`);
 replace("const uid=currentUser?.uid,nis=String(profile?.nis||''),el=$('studentDocsBody');card=",

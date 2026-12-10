@@ -40,3 +40,7 @@ Migrasi `003`–`007` diterapkan dalam satu transaksi dan `008` diterapkan sesud
 - `APP_ORIGIN` untuk domain HTTPS V25 yang didaftarkan sebagai trusted domain Neon Auth.
 
 Checkpoint berikutnya adalah verifikasi live di proyek V25. Siapkan kredensial runtime melalui pengelola secret, origin HTTPS, dan akun sintetis dengan inbox yang dapat menerima reset. Setelah deployment, uji health/readiness, matriks akun, pencabutan sesi, dan alur publikasi sebelum memakai data sekolah.
+
+## V25.0 RC1 — local rehearsal verified, live gates blocked
+
+This checkpoint supersedes the previous test totals and status above. Synthetic migration and runtime catalog ACL verification are complete. Automated QA passed 24 of 24 tests. The readiness decision is NO-GO with 8 of 28 mandatory gates marked PASS. See [release notes](RELEASE_NOTES.md), [test report](TEST_REPORT.md), and the authoritative [migration readiness decision](MIGRATION_READINESS.md). Live Vercel deployment, actual Neon Auth login/recovery, school-managed identities, physical-device UAT, and authorized source/backup rehearsal remain open. No production migration or cutover ran.

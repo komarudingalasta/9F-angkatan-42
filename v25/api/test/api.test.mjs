@@ -163,3 +163,44 @@ test('official SDK revalidates managed sessions and forwards secure cookies (moc
   assert.equal(csrf.status, 403);
   assert.equal(requests.length, 1);
 });
+
+test('own password change binds managed session, rejects short and unchanged values, and requests revocation', async () => {
+  const changes = [];
+  let committed = false;
+  const handler = sessionRoute(() => mockDb(), () => ({
+    hasCookie: true,
+    sdk: { getSession: async () => ({ data: fresh() }), changePassword: async input => {
+      changes.push(input);
+      return {};
+    } },
+    commit() { committed = true; }
+  }), skipRate);
+  function change(newPassword, currentPassword = 'previous-password') {
+    return invoke(handler, { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: { action: 'change-password', currentPassword, newPassword } });
+  }
+  assert.equal((await change('short')).status, 400);
+  assert.equal((await change('previous-password')).status, 400);
+  assert.equal((await change('new-synthetic-password')).status, 200);
+  assert.deepEqual(changes, [{ currentPassword: 'previous-password', newPassword: 'new-synthetic-password', revokeOtherSessions: true }]);
+  assert.equal(committed, true);
+});
+
+test('managed operator reset confirms school account role and revokes sessions on both sides of rotation', async () => {
+  const { changeManagedIdentity } = await import('../scripts/managed-operator.mjs');
+  const calls = [];
+  const email = 'fixture@school.example';
+  let role = 'admin';
+  const sdk = { admin: {
+    async listUsers() { return { data: { users: [{ id: uid, email, role }] } }; },
+    async revokeUserSessions() { calls.push('revoke'); return { data: { success: true } }; },
+    async setUserPassword() { calls.push('change'); return { data: { success: true } }; }
+  } };
+  const operation = { action: 'reset-student', targetId: uid, email, password: 'unique-synthetic-password' };
+  await assert.rejects(changeManagedIdentity(sdk, operation, 'school.example'), /target-not-confirmed/);
+  assert.deepEqual(calls, []);
+  role = 'user';
+  await assert.rejects(changeManagedIdentity(sdk, operation, 'other.example'), /invalid-operator-input/);
+  assert.equal((await changeManagedIdentity(sdk, operation, 'school.example')).status, 'reset-and-revoked');
+  assert.deepEqual(calls, ['revoke', 'change', 'revoke']);
+});

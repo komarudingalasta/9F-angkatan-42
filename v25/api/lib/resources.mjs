@@ -1,6 +1,7 @@
 import { managedAuth, requireAdmin, resolveAccount, takeRateLimit, uuid } from './auth.mjs';
 import { HttpError, jsonObject, pagination, rejectUnknown, route } from './http.mjs';
 
+import { validJpeg } from './uploads.mjs';
 import { documentResources, documentRoute } from './documents.mjs';
 
 const statuses = ['Hadir', 'Sakit', 'Izin', 'Alpa'];
@@ -244,8 +245,7 @@ async function writeWorkflow(db, account, resource, method, input) {
       const end = date(input.endDate);
       if (!uuid.test(requestId || '') || !['Izin', 'Sakit'].includes(type)
           || end < start || Date.parse(end) - Date.parse(start) > 31 * 86400000
-          || typeof note !== 'string' || note.length > 2000 || typeof photo !== 'string'
-          || photo.length > 400000 || !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(photo)) {
+          || typeof note !== 'string' || note.length > 2000 || !validJpeg(photo, 400000)) {
         throw new HttpError(400, 'Invalid leave request');
       }
       const { rows: [row] } = await db.query('SELECT pakkom_v25.submit_leave($1,$2,$3,$4,$5,$6,$7) AS id',

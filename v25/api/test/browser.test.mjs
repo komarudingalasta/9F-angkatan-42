@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import { createRequire } from 'node:module';
+import { validJpeg } from '../lib/uploads.mjs';
 import { chromium } from 'playwright-core';
 
 const require = createRequire(import.meta.url);
@@ -136,7 +137,7 @@ test('Chromium synthetic regression for login, refresh, private cache, and mobil
     await page.locator('#adminDashboardPage:not(.hidden)').waitFor();
     assert.equal(await page.locator('#desktopNav').isVisible(), true);
     assert.deepEqual(await cacheRows(), []);
-    for (const width of [360, 393, 768, 1366]) {
+    for (const width of [320, 360, 393, 430, 768, 1024, 1366, 1920]) {
       await page.setViewportSize({ width, height: 900 });
       const layout = await page.evaluate(() => ({
         width: innerWidth,
@@ -151,7 +152,7 @@ test('Chromium synthetic regression for login, refresh, private cache, and mobil
     await page.locator('#adminAcademicPage [data-sub=upload]').click();
     const workbook = xlsx.utils.book_new();
     xlsx.utils.book_append_sheet(workbook, xlsx.utils.json_to_sheet([
-      { NIS: '01', Nama: 'Sintetis', Kelas: '9A', Semester: '2', IPA: 87, IPS: 90 }
+      { NIS: '01', Nama: 'Sintetis', Kelas: '9A', Semester: '2', IPA: 0, IPS: 90, Matematika: '' }
     ]), 'Leger');
     await page.locator('#gradeFile').setInputFiles({
       name: 'sintetis.xlsx',
@@ -161,6 +162,48 @@ test('Chromium synthetic regression for login, refresh, private cache, and mobil
     await page.getByText(/1 baris dibaca.*1 valid/).waitFor();
     await page.locator('#saveGradeImportBtn').click();
     await page.getByText(/1 data berhasil disimpan/).waitFor();
-    assert.deepEqual(imported.rows, [{ nis: '01', semester: 2, scores: { ipa: 87, ips: 90 } }]);
+    assert.deepEqual(imported.rows, [{ nis: '01', semester: 2, scores: { ipa: 0, ips: 90 } }]);
+    const documents = await page.evaluate(async () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 50;
+      canvas.height = 60;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#234e70';
+      ctx.fillRect(0, 0, 50, 60);
+      const photo = canvas.toDataURL('image/jpeg');
+      const identity = { school: 'Sekolah Sintetis', teacher: 'Wali Sintetis', mode: 'draw',
+        signature: canvas.toDataURL('image/png'), logo: photo };
+      const props = { preview: true, nis: '01', photo, identity, documentDate: '2026-08-14',
+        rows: [{ semester: 1, scores: { ipa: 0 } }, { semester: 2, scores: { ipa: 90 } }],
+        att: { hadir: 1, sakit: 0, izin: 0, alpa: 0, expected: 2 },
+        person: { name: 'Siswa Sintetis', kelas: '9A' }, label: subject => subject.toUpperCase() };
+      const pdf = async output => Array.from(new Uint8Array(await (await output).arrayBuffer()));
+      const result = { photo, report: await pdf(PakKomPDF.report(props)), certificates: [] };
+      for (const kind of ['academic', 'improvement', 'subject', 'subjectImprovement',
+        'consistency', 'perfect', 'attendanceImprovement', 'manual']) {
+        result.certificates.push(await pdf(PakKomPDF.certificate({
+          ...props, kind, name: 'Siswa Sintetis', title: 'Penghargaan sintetis', value: 90, status: 'published'
+        })));
+      }
+      return result;
+    });
+    assert.equal(validJpeg(documents.photo, 120000), true);
+    assert.equal(validJpeg(documents.photo.replace(/.{10}$/, ''), 120000), false);
+    for (const bytes of [documents.report, ...documents.certificates]) {
+      const buffer = Buffer.from(bytes);
+      assert.match(buffer.subarray(0, 8).toString(), /^%PDF-/);
+      assert.match(buffer.toString('latin1'), /\/MediaBox \[0 0 (?:595\.\d+ 841\.\d+|841\.\d+ 595\.\d+)\]/);
+      if (existsSync('/usr/bin/pdftotext')) {
+        const rendered = execFileSync('/usr/bin/pdftotext', ['-bbox', '-', '-'], { input: buffer }).toString();
+        assert.match(rendered, /Siswa/);
+        assert.match(rendered, /Sintetis/);
+        assert.match(rendered, /Wali/);
+        for (const box of rendered.matchAll(/xMin="([\d.-]+)" yMin="([\d.-]+)" xMax="([\d.-]+)" yMax="([\d.-]+)"/g)) {
+          const [xMin, yMin, xMax, yMax] = box.slice(1).map(Number);
+          const landscape = bytes !== documents.report;
+          assert.ok(xMin >= 0 && yMin >= 0 && xMax <= (landscape ? 842 : 596) && yMax <= (landscape ? 596 : 842));
+        }
+      }
+    }
     assert.deepEqual(errors, []);
   });

@@ -57,3 +57,9 @@ Untuk pengujian live, siapkan data sintetis di proyek V25 dengan satu admin, dua
 - Rollback aplikasi dan rollback database adalah keputusan terpisah. Cadangkan perubahan pengembangan yang perlu dipertahankan sebelum pemulihan database.
 
 [Neon Auth Quickstart](https://neon.com/docs/auth/quick-start/react.md) · [Neon Auth Trusted Domains](https://neon.com/docs/auth/guides/configure-domains.md) · [Vercel project configuration](https://vercel.com/docs/project-configuration)
+
+## RC1 pre-migration workflow
+
+Use [MIGRATION_READINESS.md](MIGRATION_READINESS.md) for the current decision. Review the [source mapping](MIGRATION_MAPPING.md) and [synthetic rehearsal](MIGRATION_DRY_RUN_REPORT.md) before handling approved exports. Use the CLI in `migration/` only with disposable local databases. The import library can be integrated with an authorized transaction adapter for a future separately reviewed destination.
+
+The Vercel project requires the four variables listed above. The live smoke script uses additional, local-only `PAKKOM_DEV_ORIGIN`, `PAKKOM_CONFIRMED_DEV_ORIGIN`, `PAKKOM_PRODUCTION_ORIGIN`, and `PAKKOM_SMOKE_{ADMIN,STUDENT}_{ID,PASSWORD}`; these are synthetic test settings, not Vercel runtime secrets. Configure the production exclusion origin and supply credentials securely to the local process. See [EXTERNAL_ACTIONS.md](EXTERNAL_ACTIONS.md).

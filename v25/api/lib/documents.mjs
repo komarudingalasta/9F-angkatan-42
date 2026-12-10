@@ -1,7 +1,7 @@
 import { requireAdmin, uuid } from './auth.mjs';
 import { HttpError, jsonObject, pagination, rejectUnknown } from './http.mjs';
 
-const photoPattern = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
+import { validJpeg } from './uploads.mjs';
 const text = (value, max) => typeof value === 'string' && value.length > 0 && value.length <= max;
 const isUuid = value => typeof value === 'string' && uuid.test(value);
 const object = value => value && typeof value === 'object' && !Array.isArray(value);
@@ -24,7 +24,7 @@ export async function documentRoute(db, account, resource, req) {
     if (account.role !== 'student') throw new HttpError(403, 'Access denied');
     const input = jsonObject(req);
     rejectUnknown(input, ['photo']);
-    if (input.photo !== null && (!text(input.photo, 120000) || !photoPattern.test(input.photo))) throw invalid();
+    if (input.photo !== null && !validJpeg(input.photo, 120000)) throw invalid();
     await db.query('SELECT pakkom_v25.save_profile($1,$2)', [account.uid, input.photo]);
     return { saved: true };
   }
