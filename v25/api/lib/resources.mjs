@@ -45,7 +45,7 @@ const lists = {
     SELECT '_settings', NULL, NULL, NULL, value FROM pakkom_v25.application_settings WHERE key = 'school_calendar'
   ) days WHERE $1::text IS NULL AND id > $2 ORDER BY id LIMIT $3`,
   leave: `SELECT id::text, nis, start_day::text AS "startDate", end_day::text AS "endDate",
-    kind AS type, status, note FROM pakkom_v25.leave_requests
+    kind AS type, status, note, ARRAY(SELECT day::text FROM unnest(excluded_days) day) AS "excludedDates" FROM pakkom_v25.leave_requests
     WHERE ($1::text IS NULL OR nis = $1) AND id::text > $2 ORDER BY id LIMIT $3`,
   reports: `SELECT nis AS id, nis, snapshot, published_at
     FROM pakkom_v25.published_reports
@@ -63,7 +63,7 @@ function scopedValue(resource, account) {
 
 export function resourceRoute(resource, database, createAuth = managedAuth, rate = takeRateLimit) {
   const methods = ['GET'];
-  if (resource === 'attendance') methods.push('POST', 'DELETE');
+  if (resource === 'attendance') methods.push('POST', 'DELETE', 'PATCH');
   if (resource === 'accounts') methods.push('PATCH');
   if (['records', 'calendar', 'students', 'classes', 'subjects'].includes(resource)) methods.push('POST');
   if (resource === 'leave') methods.push('POST', 'PATCH', 'DELETE');
@@ -107,6 +107,28 @@ export function resourceRoute(resource, database, createAuth = managedAuth, rate
         [account.uid, input.uid, input.active]);
       if (!updated.success) throw new HttpError(404, 'Account unavailable');
       return res.status(200).json({ updated: true });
+    }
+    if (resource === 'attendance' && req.method === 'PATCH') {
+      requireAdmin(account);
+      const input = jsonObject(req);
+      rejectUnknown(input, ['dates', 'studentIds', 'holiday']);
+      if (!Array.isArray(input.dates) || !input.dates.length || input.dates.length > 366
+          || (input.studentIds != null && (!Array.isArray(input.studentIds) || input.studentIds.length > 366))) {
+        throw new HttpError(400, 'Invalid attendance correction');
+      }
+      const days = [...new Set(input.dates.map(date))].sort();
+      const ids = input.studentIds?.map(key) ?? null;
+      let holiday = null;
+      if (input.holiday != null) {
+        if (ids !== null || !['holiday', 'leave'].includes(input.holiday.kind)
+            || typeof input.holiday.note !== 'string' || input.holiday.note.length > 500) {
+          throw new HttpError(400, 'Invalid holiday correction');
+        }
+        holiday = JSON.stringify({ kind: input.holiday.kind, note: input.holiday.note });
+      }
+      const { rows: [row] } = await db.query('SELECT pakkom_v25.correct_attendance($1,$2,$3,$4) AS deleted',
+        [account.uid, days, ids, holiday]);
+      return res.status(200).json(row);
     }
     if (resource === 'attendance' && req.method !== 'GET') {
       const input = jsonObject(req);

@@ -155,3 +155,23 @@ test('admin alone can assign daily duty and retrieve third-party leave evidence'
   assert.equal((await evidence(other)).rows[0].photo, null);
   assert.equal((await db.query('SELECT 1 FROM pakkom_v25.attendance WHERE leave_id = $1', [request.id])).rows.length, 0);
 });
+
+test('partial attendance correction preserves other days and prevents approval from recreating exclusions', async () => {
+  const requestKey = '00000000-0000-4000-8000-000000000009';
+  const { rows: [{ id }] } = await db.query('SELECT pakkom_v25.submit_leave($1,$2,$3,$4,$5,$6,$7) AS id',
+    [other, requestKey, today, tomorrow, 'Izin', 'Synthetic correction', 'data:image/jpeg;base64,AAAA']);
+  const correct = (actor, days, students, holiday = null) => db.query(
+    'SELECT pakkom_v25.correct_attendance($1,$2,$3,$4) AS deleted', [actor, days, students, holiday]);
+  await assert.rejects(correct(helper, [today], ['02']), { code: '42501' });
+  await correct(admin, [today], ['02']);
+  const { rows: [request] } = await db.query(`SELECT ARRAY(SELECT day::text FROM unnest(excluded_days) day) AS days
+    FROM pakkom_v25.leave_requests WHERE id = $1`, [id]);
+  assert.deepEqual(request.days, [today]);
+  await db.query('SELECT pakkom_v25.decide_leave($1,$2,$3)', [admin, id, 'Disetujui']);
+  assert.deepEqual((await db.query('SELECT day::text FROM pakkom_v25.attendance WHERE leave_id = $1', [id])).rows,
+    [{ day: tomorrow }]);
+  const { rows: [{ deleted }] } = await correct(admin, [tomorrow], null, JSON.stringify({ kind: 'holiday', note: 'Synthetic' }));
+  assert.equal(deleted, 1);
+  assert.deepEqual((await db.query('SELECT id FROM pakkom_v25.leave_requests WHERE id = $1', [id])).rows, []);
+  assert.equal((await db.query('SELECT kind FROM pakkom_v25.school_days WHERE day = $1', [tomorrow])).rows[0].kind, 'holiday');
+});

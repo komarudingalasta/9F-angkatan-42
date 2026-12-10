@@ -107,6 +107,24 @@ async function syncRoster() {
   return classRoster.length;
 }
 `);
+section('async function removeAttendance(', "$('deleteDayBtn').onclick=", `
+async function removeAttendance({ dates = [], nis = null, holiday = null }) {
+  if (!isAdmin() || attendanceDeleting || !dates.length) return false;
+  if (!confirm('Hapus kehadiran dan kecualikan pengajuan untuk tanggal serta siswa yang dipilih?')) return false;
+  attendanceDeleting = true;
+  try {
+    await PakKomV25.request('attendance', { method: 'PATCH', input: {
+      dates, studentIds: nis, holiday: holiday ? { kind: holiday.kind, note: holiday.name || '' } : null
+    } });
+    if (holiday) await loadCalendar();
+    await refreshAttendanceViews('attendanceSaveMessage', 'Koreksi tersimpan.', dates);
+    return true;
+  } catch (error) {
+    alert('Koreksi gagal: ' + error.message);
+    return false;
+  } finally { attendanceDeleting = false; }
+}
+`);
 replace('const remove=e.target.closest("[data-remove-request]");if(remove)return removeAttendance({requestId:remove.dataset.removeRequest});', `
   const evidence = e.target.closest('[data-evidence]');
   if (evidence && isAdmin()) {

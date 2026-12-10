@@ -20,7 +20,7 @@
 ## Migrasi PostgreSQL
 
 - Target saat ini adalah project `sweet-feather-34263959`, branch `br-hidden-frog-bi6hdj7t` (`v25-development`), database `pakkom_analytics`, schema `pakkom_v25`.
-- `001-identity.sql` dan `002-runtime.sql` adalah baseline yang sudah tersedia. `003-domains.sql` sampai `007-operations.sql` sudah diterapkan bersama dalam satu transaksi pada target pengembangan. Gunakan katalog untuk memeriksa versi skema sebelum menerapkan file pada lingkungan lain.
+- `001-identity.sql` dan `002-runtime.sql` adalah baseline yang sudah tersedia. `003-domains.sql` sampai `007-operations.sql` sudah diterapkan bersama dalam satu transaksi pada target pengembangan. `008-attendance-corrections.sql` diterapkan sesudahnya pada target yang sama. Gunakan katalog untuk memeriksa versi skema sebelum menerapkan file pada lingkungan lain.
 - Pada database uji kosong yang khusus V25, jalankan file berurutan dari 001. Pada baseline lain yang sudah berada di 002, mulai dari 003. Jalankan setiap file melalui koneksi migrasi dan aktifkan penghentian saat SQL gagal, misalnya `psql -X -v ON_ERROR_STOP=1 -f v25/db/003-domains.sql` dengan layanan koneksi PostgreSQL yang dipilih untuk target uji. File baru menggunakan DDL satu kali.
 - Operasi permintaan memakai role runtime. Fungsi mutasi membatasi peran dan cakupan, mengaudit perubahan, dan menyelesaikan rangkaian perubahan terkait dalam transaksi. Role runtime memiliki akses baca yang dibutuhkan API serta izin `EXECUTE` untuk fungsi yang ditetapkan.
 - Pantau pertumbuhan `pakkom_v25.rate_limits`. Operator dapat membersihkan baris lama saat pemeliharaan dengan kondisi `window_start < now() - interval '1 day'`; role aplikasi tidak diberi izin penghapusan ad hoc.

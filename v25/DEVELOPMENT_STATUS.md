@@ -2,7 +2,7 @@
 
 ## Checkpoint
 
-- Branch `v25-full-neon`. Mulai dari `04505c3`, keturunan checkpoint `d3b6344`. Implementasi awal tercatat di commit `8ec39ca`.
+- Branch `v25-full-neon`. Mulai dari `04505c3`, keturunan checkpoint `d3b6344`. Implementasi awal tercatat di commit `8ec39ca`, dengan checkpoint pengujian dan migrasi di `5ab6a4f` serta koreksi rentang pada commit terbaru.
 - Backend berada di `v25/api/api/` dan `v25/api/lib/`. API inti mencakup health, readiness, session, me, students, classes, dan accounts. Resource lain mencakup kalender, kehadiran, penugasan, pengajuan, nilai, ringkasan, publikasi, profil, catatan pembinaan, dan audit.
 - Autentikasi memakai SDK resmi `@neon/auth` 0.8.2. API memeriksa sesi dengan Neon Auth, memetakan UUID ke akun aplikasi, menegakkan status akun, dan mendukung login email atau NIS yang dipetakan ke email terverifikasi. Reset meminta email pemilik akun. Aktivasi dan penonaktifan memengaruhi akses aplikasi, dengan cutoff sesi untuk penonaktifan.
 - Build frontend di `v25/api/frontend/` memakai kembali desain, navigasi, kalkulasi, laporan, dan sertifikat V23.10. Adapter memakai API V25. Cache IndexedDB hanya menyimpan kehadiran pribadi siswa dan diperiksa dengan versi server. Sinkronisasi dipicu oleh penggunaan aplikasi dan visibilitas halaman.
@@ -18,17 +18,18 @@
 | `005-workflows.sql` | Pengajuan dan keputusan, kalender, impor nilai, serta ringkasan peringkat |
 | `006-documents.sql` | Profil, preferensi, dokumen, penghargaan, publikasi, dan pembinaan |
 | `007-operations.sql` | Penugasan harian, bukti pengajuan, penghapusan pengajuan, dan roster |
+| `008-attendance-corrections.sql` | Koreksi kehadiran dan pengecualian tanggal pengajuan dalam satu transaksi |
 
-Migrasi `003`–`007` diterapkan dalam satu transaksi pada `br-hidden-frog-bi6hdj7t` (`v25-development`). Katalog Neon mengonfirmasi PostgreSQL 18.7 dan 21 tabel pada schema V25. Role runtime memiliki SELECT akun dan EXECUTE fungsi operasi terbatas. UPDATE akun, INSERT kehadiran secara langsung, dan EXECUTE fungsi internal rebuild ringkasan ditolak untuk role runtime. Percobaan koneksi sebagai role runtime melalui konektor mengembalikan `INVALID_ARGUMENT`; verifikasi ACL memakai katalog. Skema produksi dan data siswa asli tidak disentuh.
+Migrasi `003`–`007` diterapkan dalam satu transaksi dan `008` diterapkan sesudah pengujian koreksi rentang pada `br-hidden-frog-bi6hdj7t` (`v25-development`). Katalog Neon mengonfirmasi PostgreSQL 18.7 dan 21 tabel pada schema V25. Role runtime memiliki SELECT akun dan EXECUTE fungsi operasi terbatas. UPDATE akun, INSERT kehadiran secara langsung, dan EXECUTE fungsi internal rebuild ringkasan ditolak untuk role runtime. Percobaan koneksi sebagai role runtime melalui konektor mengembalikan `INVALID_ARGUMENT`; verifikasi ACL memakai katalog. Skema produksi dan data siswa asli tidak disentuh.
 
 ## Pengujian dan batasan
 
-- Hasil final lokal 17 lulus, 0 gagal, 0 dilewati. Rinciannya 8 unit/mock API, 8 integrasi PostgreSQL WASM, dan 1 regresi Chromium. Build berhasil dan audit dependensi produksi melaporkan 0 kerentanan.
+- Hasil final lokal 18 lulus, 0 gagal, 0 dilewati. Rinciannya 8 unit/mock API, 9 integrasi PostgreSQL WASM, dan 1 regresi Chromium. Build berhasil dan audit dependensi produksi melaporkan 0 kerentanan.
 - Pengujian viewport awal menemukan overflow pada grafik admin. Build V25 membatasi ukuran kanvas, dan pengujian ulang termasuk impor XLSX lulus.
 
 - Tes frontend Chromium memakai layar 360, 393, 768, dan 1366 piksel dengan respons API sintetis. Browser perangkat fisik belum diuji.
 - Endpoint Neon Auth langsung `GET /get-session` menghasilkan HTTP 200 dan `null` tanpa sesi. Login aktual, SMTP, koneksi pool dari Vercel, serta smoke test URL deployment masih memerlukan proyek V25 dengan origin dan secret yang benar.
-- Pembuatan identitas awal dan verifikasi alamat email tetap dikelola melalui layanan Neon Auth. Adapter menyediakan penghapusan satu pengajuan beserta baris absensinya dan penghapusan absensi reguler. Koreksi massal yang juga mengubah sebagian rentang beberapa pengajuan ditahan sebagai satu operasi yang belum didukung.
+- Pembuatan identitas awal dan verifikasi alamat email tetap dikelola melalui layanan Neon Auth. Koreksi massal menyimpan pengecualian tanggal pengajuan, menghapus baris kehadiran yang dipilih, memperbarui versi sinkronisasi, dan mencatat audit dalam satu transaksi.
 - Konektor Vercel tidak menemukan proyek yang terhubung dengan repository tersebut dalam akun yang diperiksa. Konfigurasi repo siap digunakan pada proyek V25 terpisah.
 
 ## Environment dan tindakan eksternal
