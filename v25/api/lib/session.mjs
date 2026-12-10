@@ -1,0 +1,82 @@
+import { clientIp, managedAuth, resolveAccount, takeRateLimit, uuid } from './auth.mjs';
+import { HttpError, jsonObject, rejectUnknown, route } from './http.mjs';
+
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const validEmail = value => typeof value === 'string' && value.length <= 254 && emailPattern.test(value);
+const validPassword = value => typeof value === 'string' && value.length > 0 && value.length <= 256;
+
+function authResult(result, issueStatus = 400) {
+  if (!result.error) return;
+  if (result.error.status === 429) throw new HttpError(429, 'Too many requests');
+  if (result.error.status >= 500) throw new HttpError(503, 'Authentication unavailable');
+  throw new HttpError(issueStatus, issueStatus === 401 ? 'Identitas atau password salah' : 'Permintaan autentikasi gagal');
+}
+
+export function sessionRoute(db, createAuth = managedAuth, rate = takeRateLimit) {
+  return route(['GET', 'POST', 'DELETE'], async (req, res) => {
+    const auth = createAuth(req, res);
+    if (req.method === 'DELETE') {
+      if (auth.hasCookie) authResult(await auth.sdk.signOut());
+      auth.clear();
+      return res.status(200).json({ signedOut: true });
+    }
+    if (req.method === 'GET') {
+      const account = await resolveAccount(db(), auth);
+      return res.status(200).json({ account });
+    }
+
+    const input = jsonObject(req);
+    if (input.action === 'login' || input.action === 'request-reset') {
+      const login = input.action === 'login';
+      rejectUnknown(input, login ? ['action', 'identifier', 'password'] : ['action', 'email']);
+      const identifier = login ? input.identifier : input.email;
+      const nis = login && typeof identifier === 'string' && /^[0-9]{1,32}$/.test(identifier);
+      if ((!validEmail(identifier) && !nis) || (login && !validPassword(input.password))) {
+        throw new HttpError(400, 'Identitas atau password tidak valid');
+      }
+      await rate(db(), res, 'auth', clientIp(req));
+      if (input.action === 'request-reset') {
+        const result = await auth.sdk.requestPasswordReset({ email: input.email, redirectTo: `${auth.origin}/reset.html` });
+        if (result.error?.status >= 500 || result.error?.status === 429) authResult(result);
+        return res.status(202).json({ accepted: true });
+      }
+      let email = identifier;
+      let expectedId;
+      if (nis) {
+        const { rows: [identity] } = await db().query('SELECT * FROM pakkom_v25.resolve_student_login($1)', [identifier]);
+        if (!identity) throw new HttpError(401, 'Identitas atau password salah');
+        email = identity.email;
+        expectedId = identity.auth_id;
+      }
+      const result = await auth.sdk.signIn.email({ email, password: input.password });
+      authResult(result, 401);
+      const id = result.data?.user?.id;
+      if (!uuid.test(id || '') || (nis && (id !== expectedId || result.data.user.emailVerified !== true))) {
+        throw new HttpError(401, 'Identitas atau password salah');
+      }
+      const { rowCount } = await db().query('SELECT 1 FROM pakkom_v25.accounts WHERE auth_id = $1 AND active', [id]);
+      if (!rowCount) throw new HttpError(401, 'Identitas atau password salah');
+      auth.commit();
+      return res.status(200).json({ signedIn: true });
+    }
+    if (input.action === 'reset') {
+      rejectUnknown(input, ['action', 'token', 'password']);
+      if (typeof input.token !== 'string' || input.token.length < 8 || input.token.length > 512
+          || !validPassword(input.password) || input.password.length < 8) {
+        throw new HttpError(400, 'Token atau password tidak valid');
+      }
+      await rate(db(), res, 'auth', clientIp(req));
+      authResult(await auth.sdk.resetPassword({ token: input.token, newPassword: input.password }));
+      auth.clear();
+      return res.status(200).json({ reset: true });
+    }
+    if (input.action === 'revoke-others') {
+      rejectUnknown(input, ['action']);
+      const account = await resolveAccount(db(), auth);
+      await rate(db(), res, 'api', account.uid);
+      authResult(await auth.sdk.revokeOtherSessions());
+      return res.status(200).json({ revoked: true });
+    }
+    throw new HttpError(400, 'Invalid session action');
+  });
+}

@@ -1,0 +1,165 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import health from '../api/health.mjs';
+import { readiness } from '../api/ready.mjs';
+import { authConfig, databaseConfig } from '../lib/config.mjs';
+import { resolveAccount } from '../lib/auth.mjs';
+import { resourceRoute } from '../lib/resources.mjs';
+import { sessionRoute } from '../lib/session.mjs';
+
+const uid = '00000000-0000-4000-8000-000000000001';
+const student = { uid, role: 'student', active: true, nis: '01', kelas: '9A' };
+const fresh = () => ({ user: { id: uid }, session: {
+  userId: uid, createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 60000).toISOString()
+} });
+const auth = session => () => ({ hasCookie: Boolean(session), sdk: { getSession: async () => ({ data: session }) } });
+const skipRate = async () => {};
+const state = {
+  DATABASE_URL: 'postgresql://pakkom_v25_runtime:synthetic@ep-test-pooler.ap-southeast-1.aws.neon.tech/pakkom_analytics',
+  NEON_AUTH_BASE_URL: 'https://ep-test.neonauth.ap-southeast-1.aws.neon.tech/pakkom_analytics/auth',
+  NEON_AUTH_COOKIE_SECRET: 'synthetic-key-only-for-tests-1234567890',
+  APP_ORIGIN: 'https://preview.example.com'
+};
+
+function mockDb(account = student, response = { rows: [] }) {
+  const calls = [];
+  return {
+    calls,
+    async query(sql, values) {
+      calls.push({ sql, values });
+      if (sql.includes('LEFT JOIN pakkom_v25.students s ON s.nis = a.nis') && sql.includes('a.session_not_before')) {
+        return { rows: [account] };
+      }
+      return response;
+    }
+  };
+}
+
+async function invoke(handler, req = {}) {
+  const result = { headers: {} };
+  const res = {
+    setHeader(name, value) { result.headers[name] = value; },
+    status(status) { result.status = status; return this; },
+    json(body) { result.body = body; }
+  };
+  await handler({ method: 'GET', headers: {}, socket: { remoteAddress: '127.0.0.1' }, ...req }, res);
+  return result;
+}
+
+test('database requires the pooled V25 runtime and preserves certificate verification', () => {
+  const config = databaseConfig(state.DATABASE_URL + '?sslmode=disable&sslrootcert=/tmp/other');
+  assert.deepEqual(config.ssl, { rejectUnauthorized: true });
+  assert.equal(config.connectionString, state.DATABASE_URL);
+  for (const value of [
+    state.DATABASE_URL.replace('pakkom_v25_runtime', 'owner'),
+    state.DATABASE_URL.replace('-pooler', ''),
+    state.DATABASE_URL.replace('pakkom_analytics', 'other'),
+    state.DATABASE_URL.replace('neon.tech', 'example.com')
+  ]) assert.throws(() => databaseConfig(value));
+  assert.equal(authConfig(state).origin, state.APP_ORIGIN);
+  assert.throws(() => authConfig({ ...state, APP_ORIGIN: 'http://preview.example.com' }));
+});
+
+test('health works independently of env and denies unsupported method', async () => {
+  const success = await invoke(health);
+  assert.deepEqual(success.body, { status: 'ok', version: '25' });
+  assert.equal(success.headers['Cache-Control'], 'no-store');
+  const failure = await invoke(health, { method: 'POST' });
+  assert.equal(failure.status, 405);
+  assert.equal(failure.headers.Allow, 'GET');
+});
+
+test('readiness rejects elevated role or missing migrations and returns no internals', async () => {
+  const row = { role: 'pakkom_v25_runtime', db: 'pakkom_analytics', can_read: true, can_write: false, rate_ready: true };
+  for (const [data, status] of [[row, 200], [{ ...row, role: 'owner' }, 503], [{ ...row, rate_ready: false }, 503]]) {
+    const handler = readiness(() => mockDb(student, { rows: [data] }), () => {});
+    const result = await invoke(handler);
+    assert.equal(result.status, status);
+    assert.equal(result.body.role, undefined);
+  }
+});
+
+test('missing, revoked, expired and mismatched sessions cannot reach account lookup', async () => {
+  const db = mockDb();
+  const expired = fresh();
+  expired.session.expiresAt = '2000-01-01T00:00:00.000Z';
+  const mismatch = fresh();
+  mismatch.session.userId += 'a';
+  for (const session of [null, expired, mismatch]) {
+    await assert.rejects(resolveAccount(db, auth(session)()), { status: 401 });
+  }
+  await assert.rejects(resolveAccount(db, { hasCookie: true, sdk: { getSession: async () => ({ data: null }) } }),
+    { status: 401 });
+  assert.equal(db.calls.length, 0);
+});
+
+test('inactive and pre-deactivation sessions cannot access protected resources', async () => {
+  for (const [account, expected] of [[{ ...student, active: false }, 403],
+    [{ ...student, session_not_before: new Date(Date.now() + 5000) }, 401]]) {
+    const db = mockDb(account);
+    const handler = resourceRoute('students', () => db, auth(fresh()), skipRate);
+    assert.equal((await invoke(handler)).status, expected);
+    assert.equal(db.calls.length, 1);
+  }
+});
+
+test('student reads bind identity from the session and reject cross-account filters and privilege escalation', async () => {
+  const db = mockDb();
+  const handler = resourceRoute('students', () => db, auth(fresh()), skipRate);
+  assert.equal((await invoke(handler, { query: { nis: '02' } })).status, 400);
+  const cursor = "01' OR 1=1 --";
+  assert.equal((await invoke(handler, { query: { after: cursor } })).status, 200);
+  assert.deepEqual(db.calls.at(-1).values, ['01', cursor, 51]);
+  assert.ok(!db.calls.at(-1).sql.includes(cursor));
+  const accounts = resourceRoute('accounts', () => db, auth(fresh()), skipRate);
+  const mutation = await invoke(accounts, {
+    method: 'PATCH', headers: { 'content-type': 'application/json' }, body: { uid, role: 'admin', active: true }
+  });
+  assert.equal(mutation.status, 403);
+  assert.equal((await invoke(accounts)).status, 200);
+  assert.equal(db.calls.at(-1).values[0], uid);
+  const classes = resourceRoute('classes', () => db, auth(fresh()), skipRate);
+  await invoke(classes);
+  assert.equal(db.calls.at(-1).values[0], '9A');
+});
+
+test('admin pagination can list all students, while input validation rejects malformed attendance', async () => {
+  const db = mockDb({ uid, role: 'admin', active: true }, { rows: [{ id: '01' }, { id: '02' }] });
+  const handler = resourceRoute('students', () => db, auth(fresh()), skipRate);
+  assert.deepEqual((await invoke(handler, { query: { limit: '1' } })).body, { items: [{ id: '01' }], next: '01' });
+  assert.deepEqual(db.calls.at(-1).values, [null, '', 2]);
+  const attendance = resourceRoute('attendance', () => db, auth(fresh()), skipRate);
+  for (const input of [
+    { nis: '01', date: '2026-02-30', status: 'Hadir' },
+    { nis: '01', date: '2026-12-01', status: 'Unknown' },
+    { nis: '01', date: '2026-12-01', status: 'Hadir', actor: uid }
+  ]) {
+    assert.equal((await invoke(attendance, { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: { rows: [input] } })).status, 400);
+  }
+});
+
+test('official SDK revalidates managed sessions and forwards secure cookies (mock transport)', async t => {
+  const previous = Object.fromEntries(Object.keys(state).map(name => [name, process.env[name]]));
+  Object.assign(process.env, state);
+  t.after(() => {
+    for (const name of Object.keys(state)) {
+      if (previous[name] === undefined) delete process.env[name];
+      else process.env[name] = previous[name];
+    }
+  });
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    requests.push({ url: new URL(url), init });
+    return Response.json(fresh());
+  });
+  const handler = sessionRoute(() => mockDb());
+  const restored = await invoke(handler, { headers: { cookie: '__Secure-neon-auth.session_token=synthetic' } });
+  assert.equal(restored.status, 200);
+  assert.equal(requests[0].url.pathname, '/pakkom_analytics/auth/get-session');
+  assert.equal(requests[0].url.searchParams.get('disableCookieCache'), 'true');
+  assert.equal(requests[0].init.headers.get('cookie'), '__Secure-neon-auth.session_token=synthetic');
+  const csrf = await invoke(handler, { method: 'DELETE', headers: { origin: 'https://other.example.com' } });
+  assert.equal(csrf.status, 403);
+  assert.equal(requests.length, 1);
+});

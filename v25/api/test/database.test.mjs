@@ -1,0 +1,114 @@
+import assert from 'node:assert/strict';
+import { readFile, readdir } from 'node:fs/promises';
+import { after, before, test } from 'node:test';
+import { PGlite } from '@electric-sql/pglite';
+
+const migrationDir = new URL('../../db/', import.meta.url);
+const admin = '00000000-0000-4000-8000-000000000001';
+const helper = '00000000-0000-4000-8000-000000000002';
+const other = '00000000-0000-4000-8000-000000000003';
+let db;
+let today;
+let tomorrow;
+
+before(async () => {
+  db = new PGlite();
+  for (const path of (await readdir(migrationDir)).filter(file => file.endsWith('.sql')).sort()) {
+    await db.exec(await readFile(new URL(path, migrationDir), 'utf8'));
+  }
+  await db.exec(`
+    INSERT INTO pakkom_v25.classes VALUES ('9A', 'Synthetic A'), ('9B', 'Synthetic B');
+    INSERT INTO pakkom_v25.students VALUES ('01', 'Synthetic Helper', '9A'),
+      ('02', 'Synthetic Student', '9A'), ('03', 'Synthetic Other Class', '9B');
+  `);
+  await db.query(`INSERT INTO pakkom_v25.accounts(auth_id, role, nis, helper_class, active)
+    VALUES ($1, 'admin', NULL, NULL, true), ($2, 'student', '01', '9A', true),
+      ($3, 'student', '02', NULL, true)`, [admin, helper, other]);
+  const result = await db.query(`SELECT local_day::text AS today, (local_day + 1)::text AS tomorrow
+    FROM (SELECT (now() AT TIME ZONE 'Asia/Jakarta')::date AS local_day) dates`);
+  ({ today, tomorrow } = result.rows[0]);
+  await db.query(`INSERT INTO pakkom_v25.school_days(day,kind) VALUES ($1,'active'),($2,'active')`, [today, tomorrow]);
+  await db.query(`INSERT INTO pakkom_v25.attendance_duties VALUES ($1,'9A',$2)`, [today, helper]);
+  await db.exec('SET ROLE pakkom_v25_runtime');
+});
+
+after(() => db?.close());
+
+test('restricted PostgreSQL runtime and public function privileges', async () => {
+  const { rows: [row] } = await db.query(`SELECT current_user AS role,
+    has_table_privilege(current_user, 'pakkom_v25.attendance', 'INSERT') AS writes,
+    has_function_privilege(current_user, 'pakkom_v25.change_attendance(uuid,text,date,text,text)', 'EXECUTE') AS executes`);
+  assert.deepEqual(row, { role: 'pakkom_v25_runtime', writes: false, executes: true });
+  await assert.rejects(db.query("UPDATE pakkom_v25.accounts SET role = 'admin'"), { code: '42501' });
+  await assert.rejects(db.query('SELECT evidence FROM pakkom_v25.leave_requests'), { code: '42501' });
+  await assert.rejects(db.query('SELECT verified_email FROM pakkom_v25.login_identities'), { code: '42501' });
+});
+
+test('atomic rate limit persists across requests', async () => {
+  const bucket = 'api:' + 'b'.repeat(64);
+  const take = () => db.query('SELECT pakkom_v25.take_rate_limit($1,2) AS ok', [bucket]).then(result => result.rows[0].ok);
+  assert.equal(await take(), true);
+  assert.equal(await take(), true);
+  assert.equal(await take(), false);
+});
+
+test('attendance helper limited to assigned class/date and admin locks', async () => {
+  const change = (actor, nis, day, status) =>
+    db.query('SELECT pakkom_v25.change_attendance($1,$2,$3,$4,$5)', [actor, nis, day, status, '']);
+  await assert.rejects(change(helper, '02', tomorrow, 'Alpa'), { code: '42501' });
+  await assert.rejects(change(helper, '03', today, 'Alpa'), { code: '42501' });
+  await assert.rejects(change(other, '02', today, 'Alpa'), { code: '42501' });
+  await assert.rejects(change(helper, '02', today, 'Izin'), { code: '42501' });
+  await change(helper, '01', today, 'Hadir');
+  await change(admin, '02', today, 'Hadir');
+  await assert.rejects(change(helper, '02', today, 'Alpa'), { code: '42501' });
+  const { rows } = await db.query('SELECT nis, status, locked FROM pakkom_v25.attendance ORDER BY nis');
+  assert.deepEqual(rows, [{ nis: '01', status: 'Hadir', locked: false }, { nis: '02', status: 'Hadir', locked: true }]);
+});
+
+test('idempotent leave submission and approval lock linked attendance', async () => {
+  const key = '00000000-0000-4000-8000-000000000004';
+  const submit = () => db.query('SELECT pakkom_v25.submit_leave($1,$2,$3,$4,$5,$6,$7) AS id',
+    [other, key, today, tomorrow, 'Sakit', 'Synthetic', 'data:image/jpeg;base64,AAAA']);
+  const { rows: [{ id }] } = await submit();
+  assert.equal((await submit()).rows[0].id, id);
+  const decide = actor => db.query('SELECT pakkom_v25.decide_leave($1,$2,$3)', [actor, id, 'Disetujui']);
+  await assert.rejects(decide(helper), { code: '42501' });
+  await decide(admin);
+  await decide(admin);
+  await assert.rejects(
+    db.query('SELECT pakkom_v25.change_attendance($1,$2,$3,$4,$5)', [helper, '02', today, 'Alpa', '']),
+    { code: '42501' }
+  );
+  assert.deepEqual((await db.query(`
+    SELECT status, source, locked FROM pakkom_v25.attendance WHERE nis = '02' ORDER BY day
+  `)).rows, Array.from({ length: 2 }, () => ({ status: 'Sakit', source: 'Pengajuan', locked: true })));
+});
+
+test('academic import ranks classmates by average and failed batch preserves prior grades', async () => {
+  const save = (actor, rows) => db.query('SELECT pakkom_v25.save_academic($1,$2)', [actor, JSON.stringify(rows)]);
+  const rows = [
+    { nis: '01', semester: 2, scores: { ipa: 80, ips: 90 } },
+    { nis: '02', semester: 2, scores: { ipa: 90, ips: 100 } },
+    { nis: '03', semester: 2, scores: { ipa: 10 } }
+  ];
+  await assert.rejects(save(helper, rows), { code: '42501' });
+  await save(admin, rows);
+  await assert.rejects(save(admin, [{ nis: '02', semester: 2, scores: { ipa: 999 } }]), { code: '23514' });
+  assert.deepEqual((await db.query('SELECT nis, position, cohort_size FROM pakkom_v25.student_summaries ORDER BY nis')).rows,
+    [{ nis: '01', position: 2, cohort_size: 2 }, { nis: '02', position: 1, cohort_size: 2 },
+      { nis: '03', position: 1, cohort_size: 1 }]);
+  assert.equal((await db.query("SELECT avg(score)::int AS average FROM pakkom_v25.academic_records WHERE nis = '02'")).rows[0].average, 95);
+});
+
+test('profile write is self-only and deactivation blocks privileged routines', async () => {
+  await db.query('SELECT pakkom_v25.save_profile($1,$2)', [helper, 'data:image/jpeg;base64,AAAA']);
+  assert.equal((await db.query('SELECT pakkom_v25.read_profile($1,$2) AS profile', [other, helper])).rows[0].profile, null);
+  await assert.rejects(db.query('SELECT pakkom_v25.set_account_active($1,$2,false)', [helper, other]), { code: '42501' });
+  await db.query('SELECT pakkom_v25.set_account_active($1,$2,false)', [admin, helper]);
+  await assert.rejects(db.query('SELECT pakkom_v25.save_profile($1,NULL)', [helper]), { code: '42501' });
+  await db.query('SELECT pakkom_v25.set_account_active($1,$2,true)', [admin, helper]);
+  const { rows: [row] } = await db.query('SELECT active, session_not_before FROM pakkom_v25.accounts WHERE auth_id = $1', [helper]);
+  assert.equal(row.active, true);
+  assert.ok(row.session_not_before);
+});
