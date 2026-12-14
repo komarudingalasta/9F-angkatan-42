@@ -45,3 +45,17 @@ test('helper writes only canonical attendance for own class today',async()=>{
  await assertFails(setDoc(doc(db,'attendance/100_'+date),row));
  }finally{await env.cleanup()}
 });
+
+test('leave request reasons are private to owner and admin',async()=>{
+ const env=await initializeTestEnvironment({projectId:'demo-pakkom-stable',firestore:{rules:fs.readFileSync('firestore.rules','utf8')}});
+ try{
+ await env.clearFirestore();
+ await env.withSecurityRulesDisabled(async c=>{
+ const db=c.firestore();
+ await Promise.all([setDoc(doc(db,'users/a'),{role:'admin'}),setDoc(doc(db,'users/s'),{role:'student',nis:'100'}),setDoc(doc(db,'users/h'),{role:'student',nis:'101',attendanceHelper:true,attendanceHelperClass:'9F'}),setDoc(doc(db,'leaveRequests/r'),{nis:'100',kelas:'9F',note:'Synthetic private reason',status:'Disetujui',type:'Izin'})]);
+ });
+ await assertSucceeds(getDoc(doc(env.authenticatedContext('s').firestore(),'leaveRequests/r')));
+ await assertSucceeds(getDoc(doc(env.authenticatedContext('a').firestore(),'leaveRequests/r')));
+ await assertFails(getDoc(doc(env.authenticatedContext('h').firestore(),'leaveRequests/r')));
+ }finally{await env.cleanup()}
+});
