@@ -25,7 +25,8 @@ function today(){return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Jakarta"
 function studentEmail(nis){return `${String(nis).trim()}@${STUDENT_DOMAIN}`}
 function isAdmin(){return profile?.role==="admin"}
 function isStudent(){return profile?.role==="student"}
-function rowAvg(r){const vals=Object.values(r?.scores||{}).map(Number).filter(Number.isFinite);return vals.length?vals.reduce((a,b)=>a+b,0)/vals.length:null}
+function validScore(v){return (typeof v==='number'||(typeof v==='string'&&v.trim()!==''))&&Number.isFinite(Number(v))}
+function rowAvg(r){const vals=Object.values(r?.scores||{}).filter(validScore).map(Number);return vals.length?vals.reduce((a,b)=>a+b,0)/vals.length:null}
 function semesterRank(v){const m=String(v??"").match(/\d+/);return m?Number(m[0]):0}
 function latestRecord(rows){return [...rows].sort((a,b)=>semesterRank(a.semester)-semesterRank(b.semester)).at(-1)||null}
 function unique(arr){return [...new Set(arr.filter(Boolean))]}
@@ -278,8 +279,8 @@ let attentionIssues=[];
 let showAllAttention=false;
 
 function dateDaysAgo(days){
-  const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-days);
-  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+  const d=new Date(today()+"T00:00:00Z");d.setUTCDate(d.getUTCDate()-days);
+  return d.toISOString().slice(0,10);
 }
 
 function renderAttentionList(){
@@ -306,7 +307,7 @@ function renderAttentionList(){
     if(Number.isFinite(latestAvg)&&Number.isFinite(prevAvg)&&latestAvg<=prevAvg-5)reasons.push({kind:"academic",text:`Rata-rata turun ${fmt(prevAvg-latestAvg)} poin`,weight:1});
 
     if(last&&prev){
-      const drops=Object.keys(last.scores||{}).filter(k=>Number.isFinite(Number(last.scores[k]))&&Number.isFinite(Number(prev.scores?.[k]))&&Number(prev.scores[k])-Number(last.scores[k])>=10);
+      const drops=Object.keys(last.scores||{}).filter(k=>validScore(last.scores[k])&&validScore(prev.scores?.[k])&&Number(prev.scores[k])-Number(last.scores[k])>=10);
       if(drops.length)reasons.push({kind:"academic",text:`${drops.length} mapel turun ≥10 poin`,weight:1});
     }
 
