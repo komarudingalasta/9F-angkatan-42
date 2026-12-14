@@ -103,9 +103,9 @@
 <span class="eyebrow">IMPORT NILAI</span><h3>Upload leger Excel</h3>
 <p class="muted">Kolom wajib: NIS/NISN, Nama, Kelas, Semester. Kolom angka lain dibaca sebagai nilai mata pelajaran.</p>
 <input accept=".xlsx,.xls,.csv" id="gradeFile" type="file"/>
-<label>Metode impor<select id="gradeImportMode"><option value="merge">Update & Merge</option><option value="replace">Replace nilai pada baris yang diimpor</option></select></label><div class="preview-box" style="white-space:pre-wrap;max-height:320px;overflow:auto" id="gradePreview">Belum ada file.</div>
+<label>Metode impor<select id="gradeImportMode"><option value="merge">Update & Merge</option><option value="replace">Replace nilai pada baris yang diimpor</option><option value="semester">Replace seluruh kelas dan semester</option></select></label><div class="preview-box" style="white-space:pre-wrap;max-height:320px;overflow:auto" id="gradePreview">Belum ada file.</div>
 <button class="btn primary" disabled="" id="saveGradeImportBtn" type="button">Simpan Draft Nilai</button>
-<div class="message" id="gradeImportMessage"></div>
+<div class="message" id="gradeImportMessage"></div><hr/><h3>Draft belum dipublikasikan</h3><button class="btn ghost" id="refreshAcademicDraftsBtn" type="button">Muat daftar draft</button><div id="academicDraftList" class="muted">Klik untuk memuat.</div>
 </div>
 </div></div><div class="clean-sub hidden" data-subpanel="subjects"><button class="clean-back" data-subback="" type="button">‹ Kembali</button><h3 class="clean-title">Mata pelajaran</h3><div class="tab-panel" id="academicSubjectsPanel">
 <div class="card"><span class="eyebrow">MAPEL</span><h3>Mata pelajaran terdeteksi</h3><div class="chip-list" id="subjectList"></div></div>
@@ -279,7 +279,7 @@
 <script src="pdf-engine.js?v=23.11.5"></script>
 <script src="progress-report.js?v=23.11.5"></script>
 <script src="awards.js?v=23.11.5"></script>
-<script src="academic-publishing.js?v=23.12.3"></script>
-<script src="app.js?v=23.12.3"></script>
+<script src="academic-publishing.js?v=23.12.4"></script>
+<script src="app.js?v=23.12.4"></script>
 </body>
 </html>
