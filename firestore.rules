@@ -39,12 +39,21 @@ service cloud.firestore {
       return me().attendanceHelperClass;
     }
 
-    // Canonical roster identity for numeric NIS; reject fabricated attendance.
+    // Canonical roster identity for numeric NIS.
     function validHelperAttendance(id) {
       let d = request.resource.data;
       let local = request.time + duration.value(7, 'h');
       let roster = /databases/$(database)/documents/classRoster/$(d.nis);
-      return d.nis is string && d.nis.matches('^[0-9]{1,40}
+      return d.nis is string && d.nis.matches('^[0-9]{1,40}$')
+        && d.date is string
+        && id == d.nis + '_' + d.date
+        && d.date == string(local.year()) + '-' + (local.month() < 10 ? '0' : '') + string(local.month()) + '-' + (local.day() < 10 ? '0' : '') + string(local.day())
+        && exists(roster) && get(roster).data.nis == d.nis
+        && get(roster).data.kelas == helperClass()
+        && get(roster).data.name == d.name;
+    }
+
+    match /users/{uid} {
       allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
       allow list: if isAdmin();
       allow create, update, delete: if isAdmin();
