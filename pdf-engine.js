@@ -35,14 +35,19 @@ if(rankAward&&Number.isInteger(position)&&position>=1&&position<=10){
  const [dark,metal,paper,edition]=position===1?['#541B36','#D9B66B','#FFFAF2','CHAMPION']:position<=3?['#183657','#B8C9DD','#F4F7FC','EXCELLENCE']:['#14554B','#B9D9C4','#F4FAF7','ACHIEVEMENT'];
  d.setFillColor(paper);d.rect(0,0,297,210,'F');
  d.setFillColor(dark);d.rect(205,0,92,210,'F');d.setFillColor(metal);d.rect(0,0,205,3,'F');d.rect(205,0,4,210,'F');
- // Kawung-inspired vector ornament, kept outside the content area.
- function kawung(cx,cy,r){d.ellipse(cx-r*.46,cy,r*.48,r*.24,'S');d.ellipse(cx+r*.46,cy,r*.48,r*.24,'S');d.ellipse(cx,cy-r*.46,r*.24,r*.48,'S');d.ellipse(cx,cy+r*.46,r*.24,r*.48,'S');d.circle(cx,cy,r*.09,'F');}
- d.setDrawColor(metal);d.setFillColor(metal);d.setLineWidth(.22);
- for(let y=7;y<=203;y+=8)kawung(207,y,1.7);
- for(let x=152;x<=196;x+=11)for(let y=7;y<=29;y+=11)kawung(x,y,4.5);
- d.setDrawColor(metal);d.setLineWidth(.35);
- for(let x=220;x<=282;x+=10)kawung(x,205,3.6);
-
+ // Original Tangerang-inspired ornament: Cisadane waves, dragon boat and ten gates.
+ function heritage(x,y,w,h,c){d.setDrawColor(c);d.setFillColor(c);d.setLineWidth(.32);const X=t=>x+t*w,Y=t=>y+t*h;
+ for(let j=0;j<3;j++)for(let i=0;i<12;i++){const u=i/12,v=(i+1)/12,base=.76+j*.09;d.line(X(u),Y(base),X((u+v)/2),Y(base-.045));d.line(X((u+v)/2),Y(base-.045),X(v),Y(base));}
+ d.line(X(.05),Y(.48),X(.18),Y(.64));d.line(X(.18),Y(.64),X(.82),Y(.64));d.line(X(.82),Y(.64),X(.96),Y(.42));d.line(X(.05),Y(.48),X(.86),Y(.48));d.line(X(.86),Y(.48),X(.96),Y(.42));
+ d.circle(X(.94),Y(.34),h*.075,'S');d.line(X(.94),Y(.27),X(.99),Y(.16));
+ for(let i=0;i<7;i++){const u=.2+i*.09;d.circle(X(u),Y(.35),h*.045,'F');d.line(X(u),Y(.4),X(u+.045),Y(.57));}
+ }
+ function gates(x,y,w,h,c){d.setDrawColor(c);d.setLineWidth(.32);d.line(x,y,x+w,y);d.line(x,y+h*.8,x+w,y+h*.8);for(let i=0;i<=10;i++){const u=x+i*w/10;d.line(u,y,u,y+h*.8);if(i<10)d.line(u,y+h*.4,u+w/10,y+h*.4);}}
+ heritage(153,8,43,21,metal);
+ gates(15,84,177,3,metal);
+ for(let i=0;i<3;i++)heritage(211+i*27,201,25,8,metal);
+ d.setDrawColor(dark);d.setLineWidth(.25);
+ for(let y=3;y<207;y+=5){d.line(205,y,209,y+2.5);d.line(209,y+2.5,205,y+5);}
  image(d,id.logo,14,13,16,16);const hx=id.logo?34:15;
  fit(id.school||o.school||'PAKKOM STUDENT ANALYTICS',hx,13,190-hx,14,15,10,2,true,dark);
  fit('STUDENT ACHIEVEMENT AWARDS',15,35,177,8,11,9,1,true,dark);
