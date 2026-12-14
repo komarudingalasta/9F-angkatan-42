@@ -421,9 +421,21 @@ async function previewAcademicImport(){
     if(matches.length>1||matches.some(x=>x.id!==id||x.kelas!==r.kelas))throw Error("Identitas data lama perlu diperiksa: "+r.nis);
     const base=pending.get(id)||matches[0];
     if(base&&base.kelas!==r.kelas)throw Error("Kelas draft berbeda: "+r.nis);
-    const diff=PakKomAcademic.compare(base?.scores,r.scores,mode);
+    const diff=PakKomAcademic.compare(base?.deleted?{}:base?.scores,r.scores,mode==="semester"?"replace":mode);
     for(const c of diff.changes){if(c.type==="same"){same++;continue;}if(c.type==="changed")changed++;if(c.type==="added")added++;if(c.type==="removed")removed++;details.push(r.nis+" · "+c.key+" : "+(c.old??"—")+" → "+(c.value??"—"));}
-    if(diff.dirty)plan.push({id,nis:r.nis,nama:r.nama,kelas:r.kelas,semester:r.semester,scores:diff.scores});
+    if(diff.dirty||base?.deleted)plan.push({id,nis:r.nis,nama:r.nama,kelas:r.kelas,semester:r.semester,scores:diff.scores});
+  }
+  if(mode==="semester"){
+    const cls=rows[0].kelas,sem=rows[0].semester;
+    if(rows.some(r=>r.kelas!==cls||r.semester!==sem))throw Error("Replace Semester membutuhkan satu kelas dan satu semester.");
+    const all=new Map(published.map(r=>[r.id,r]));
+    for(const [id,row] of pending)all.set(id,{...row,id});
+    for(const [id,row] of all){
+      if(row.kelas!==cls||String(row.semester)!==sem||seen.has(id)||row.deleted)continue;
+      plan.push({id,nis:row.nis,nama:row.nama,kelas:cls,semester:sem,scores:{},deleted:true});
+      removed+=Object.keys(row.scores||{}).length;
+      details.push(row.nis+" · seluruh baris dihapus dari draft");
+    }
   }
   academicImportPlan=plan;
   $("gradePreview").textContent=same+" sama · "+changed+" berbeda · "+added+" baru · "+removed+" dihapus dari draft\n"+details.join("\n");
@@ -454,7 +466,7 @@ $("saveGradeImportBtn").addEventListener("click",async()=>{
   if(!isAdmin()||!academicImportPlan?.length)return;
   const plan=academicImportPlan;
   if(plan.length>499)return msg("gradeImportMessage","Maksimum 499 baris per impor.","error");
-  if(!confirm("Simpan "+plan.length+" perubahan sebagai draft? Nilai siswa tidak berubah."))return;
+  if(!confirm("Simpan "+plan.length+" perubahan sebagai draft? "+plan.filter(r=>r.deleted).length+" baris ditandai hapus. Nilai siswa tidak berubah."))return;
   $("saveGradeImportBtn").disabled=true;
   try{
     const batch=db.batch();
@@ -463,6 +475,21 @@ $("saveGradeImportBtn").addEventListener("click",async()=>{
     msg("gradeImportMessage",plan.length+" draft tersimpan. Belum dipublikasikan.","success");
   }catch(e){msg("gradeImportMessage",e.message,"error");$("saveGradeImportBtn").disabled=false}
 });
+
+async function refreshAcademicDrafts(){
+ if(!isAdmin())return;
+ const snap=await db.collection("academicDrafts").get({source:"server"});
+ const groups=new Map();
+ for(const d of snap.docs){const r=d.data(),key=JSON.stringify([r.kelas,r.semester]);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(r);}
+ $("academicDraftList").replaceChildren();
+ for(const [key,rows] of groups){
+   const [cls,sem]=JSON.parse(key),p=document.createElement("p");
+   p.textContent=cls+" · Semester "+sem+" · "+rows.length+" draft · "+rows.filter(r=>r.deleted).length+" penghapusan";
+   $("academicDraftList").append(p);
+ }
+ if(!groups.size)$("academicDraftList").textContent="Belum ada draft.";
+}
+$("refreshAcademicDraftsBtn").onclick=()=>refreshAcademicDrafts().catch(e=>msg("gradeImportMessage",e.message,"error"));
 
 let editingGradeId=null;
 
