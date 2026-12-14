@@ -404,37 +404,64 @@ async function parseWorkbook(file){
 }
 function keyMap(row){const m={};Object.keys(row).forEach(k=>m[String(k).trim().toLowerCase()]=row[k]);return m}
 function normalizeScoreKey(k){return String(k).trim().toLowerCase().replace(/[^a-z0-9]+/g,"_").replace(/^_|_$/g,"")}
+let academicImportPlan=null;
+async function previewAcademicImport(){
+  academicImportPlan=null;$("saveGradeImportBtn").disabled=true;
+  if(!isAdmin()||!gradeImportRows.length)return;
+  const rows=gradeImportRows, mode=$("gradeImportMode").value;
+  if(rows.some(r=>!r.valid))throw Error("Perbaiki semua baris tidak valid.");
+  const seen=new Set(),plan=[],details=[];let same=0,changed=0,added=0,removed=0;
+  const [pub,drafts]=await Promise.all([db.collection("records").get({source:"server"}),db.collection("academicDrafts").get({source:"server"})]);
+  const published=pub.docs.map(d=>({id:d.id,...d.data()})),pending=new Map(drafts.docs.map(d=>[d.id,d.data()]));
+  for(const r of rows){
+    const id=slug(r.nis)+"_"+slug(r.semester);
+    if(seen.has(id))throw Error("NIS/semester duplikat: "+r.nis);
+    seen.add(id);
+    const matches=published.filter(x=>String(x.nis)===r.nis&&String(x.semester)===r.semester);
+    if(matches.length>1||matches.some(x=>x.id!==id||x.kelas!==r.kelas))throw Error("Identitas data lama perlu diperiksa: "+r.nis);
+    const base=pending.get(id)||matches[0];
+    if(base&&base.kelas!==r.kelas)throw Error("Kelas draft berbeda: "+r.nis);
+    const diff=PakKomAcademic.compare(base?.scores,r.scores,mode);
+    for(const c of diff.changes){if(c.type==="same"){same++;continue;}if(c.type==="changed")changed++;if(c.type==="added")added++;if(c.type==="removed")removed++;details.push(r.nis+" · "+c.key+" : "+(c.old??"—")+" → "+(c.value??"—"));}
+    if(diff.dirty)plan.push({id,nis:r.nis,nama:r.nama,kelas:r.kelas,semester:r.semester,scores:diff.scores});
+  }
+  academicImportPlan=plan;
+  $("gradePreview").textContent=same+" sama · "+changed+" berbeda · "+added+" baru · "+removed+" dihapus dari draft\n"+details.join("\n");
+  $("saveGradeImportBtn").disabled=!plan.length;
+}
 $("gradeFile").addEventListener("change",async()=>{
-  gradeImportRows=[];const f=$("gradeFile").files[0];if(!f)return;
+  gradeImportRows=[];academicImportPlan=null;$("saveGradeImportBtn").disabled=true;
+  const f=$("gradeFile").files[0];if(!f)return;
   try{
     const arr=await parseWorkbook(f);
     gradeImportRows=arr.map(row=>{
-      const m=keyMap(row);const nis=String(m.nis||m.nisn||"").trim(),nama=String(m.nama||m.name||"").trim(),kelas=String(m.kelas||m.class||"").trim(),semester=String(m.semester||m.sem||"").trim();
-      const scores={};Object.keys(row).forEach(k=>{const lk=String(k).trim().toLowerCase();if(["nis","nisn","nama","name","kelas","class","semester","sem"].includes(lk))return;const n=Number(row[k]);if(Number.isFinite(n))scores[normalizeScoreKey(k)]=n});
-      return {nis,nama,kelas,semester,scores,valid:!!(nis&&nama&&kelas&&semester&&Object.keys(scores).length)}
+      const m=keyMap(row),nis=String(m.nis||m.nisn||"").trim(),nama=String(m.nama||m.name||"").trim(),kelas=String(m.kelas||m.class||"").trim(),semester=String(m.semester||m.sem||"").trim();
+      const scores={};let invalid=false;
+      for(const k of Object.keys(row)){
+        if(["nis","nisn","nama","name","kelas","class","semester","sem"].includes(k.trim().toLowerCase()))continue;
+        const v=row[k];if(v===null||String(v).trim()==="")continue;
+        const key=normalizeScoreKey(k),n=Number(v);
+        if(!key||Object.hasOwn(scores,key)||!validScore(v)||n<0||n>100){invalid=true;continue;}
+        scores[key]=n;
+      }
+      return {nis,nama,kelas,semester,scores,valid:!invalid&&!!(nis&&nama&&kelas&&semester&&Object.keys(scores).length)};
     });
-    const valid=gradeImportRows.filter(x=>x.valid).length;
-    $("gradePreview").textContent=`${arr.length} baris dibaca · ${valid} valid`;
-    $("saveGradeImportBtn").disabled=!valid;
-  }catch(e){msg("gradeImportMessage","Gagal membaca file: "+e.message,"error")}
+    await previewAcademicImport();
+  }catch(e){msg("gradeImportMessage",e.message,"error")}
 });
+$("gradeImportMode").addEventListener("change",()=>previewAcademicImport().catch(e=>msg("gradeImportMessage",e.message,"error")));
 $("saveGradeImportBtn").addEventListener("click",async()=>{
-  const rows=gradeImportRows.filter(x=>x.valid);if(!rows.length)return;
-  $("saveGradeImportBtn").disabled=true;msg("gradeImportMessage","Menyimpan…");
+  if(!isAdmin()||!academicImportPlan?.length)return;
+  const plan=academicImportPlan;
+  if(plan.length>499)return msg("gradeImportMessage","Maksimum 499 baris per impor.","error");
+  if(!confirm("Simpan "+plan.length+" perubahan sebagai draft? Nilai siswa tidak berubah."))return;
+  $("saveGradeImportBtn").disabled=true;
   try{
-    const latest=new Map();
-    rows.forEach(r=>latest.set(`${String(r.nis)}__${String(r.semester)}`,r));
-    let batch=db.batch(),count=0;
-    latest.forEach(r=>{
-      const id=`${slug(r.nis)}_${slug(r.semester)}`.slice(0,220);
-      batch.set(db.collection("records").doc(id),{nis:r.nis,nama:r.nama,kelas:r.kelas,semester:r.semester,scores:r.scores,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
-      count++;
-    });
-    await batch.commit();
-    await loadRoleData(["records"]);await rebuildSummaries();await syncRoster();renderAdminAcademic();renderAdminDashboard();
-    msg("gradeImportMessage",`${count} data berhasil disimpan.`,"success");
-  }catch(e){msg("gradeImportMessage","Gagal menyimpan: "+e.message,"error")}
-  finally{$("saveGradeImportBtn").disabled=false}
+    const batch=db.batch();
+    for(const {id,...row} of plan)batch.set(db.collection("academicDrafts").doc(id),{...row,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
+    await batch.commit();academicImportPlan=null;
+    msg("gradeImportMessage",plan.length+" draft tersimpan. Belum dipublikasikan.","success");
+  }catch(e){msg("gradeImportMessage",e.message,"error");$("saveGradeImportBtn").disabled=false}
 });
 
 let editingGradeId=null;
