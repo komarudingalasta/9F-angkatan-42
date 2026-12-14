@@ -40,3 +40,13 @@ jobs:
       - run: npm install --no-save --package-lock=false playwright@1.51.1
       - run: npx playwright install --with-deps chromium
       - run: node --test tests/browser-smoke.test.cjs
+
+  certificate-pdf:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --package-lock=false jspdf@2.5.2
+      - run: node --test tests/certificate-pdf.test.cjs
