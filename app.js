@@ -476,18 +476,79 @@ $("saveGradeImportBtn").addEventListener("click",async()=>{
   }catch(e){msg("gradeImportMessage",e.message,"error");$("saveGradeImportBtn").disabled=false}
 });
 
+let academicPublishingBusy=false;
 async function refreshAcademicDrafts(){
  if(!isAdmin())return;
  const snap=await db.collection("academicDrafts").get({source:"server"});
  const groups=new Map();
- for(const d of snap.docs){const r=d.data(),key=JSON.stringify([r.kelas,r.semester]);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(r);}
+ for(const d of snap.docs){const r=d.data(),key=JSON.stringify([r.kelas,r.semester]);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(d);}
  $("academicDraftList").replaceChildren();
- for(const [key,rows] of groups){
-   const [cls,sem]=JSON.parse(key),p=document.createElement("p");
-   p.textContent=cls+" · Semester "+sem+" · "+rows.length+" draft · "+rows.filter(r=>r.deleted).length+" penghapusan";
+ for(const [key,docs] of groups){
+   const [cls,sem]=JSON.parse(key),p=document.createElement("div");
+   p.textContent=cls+" · Semester "+sem+" · "+docs.length+" draft · "+docs.filter(d=>d.data().deleted).length+" penghapusan ";
+   for(const [label,action] of [["Publish",()=>publishAcademicDrafts(docs,cls,sem)],["Batalkan draft",()=>discardAcademicDrafts(docs)]]){
+     const b=document.createElement("button");b.type="button";b.className="btn ghost compact";b.textContent=label;
+     b.onclick=async()=>{if(academicPublishingBusy)return;academicPublishingBusy=true;b.disabled=true;try{await action();await refreshAcademicDrafts()}catch(e){msg("gradeImportMessage",e.message,"error")}finally{academicPublishingBusy=false;b.disabled=false}};
+     p.append(b);
+   }
    $("academicDraftList").append(p);
  }
  if(!groups.size)$("academicDraftList").textContent="Belum ada draft.";
+}
+function academicSnapshotKey(snap){return snap.exists?JSON.stringify(snap.data()):null}
+async function discardAcademicDrafts(docs){
+ if(!isAdmin()||!confirm("Batalkan "+docs.length+" draft? Nilai resmi tidak berubah."))return;
+ if(docs.length>500)throw Error("Terlalu banyak draft.");
+ await db.runTransaction(async tx=>{
+   const fresh=await Promise.all(docs.map(d=>tx.get(d.ref)));
+   if(fresh.some((d,i)=>academicSnapshotKey(d)!==academicSnapshotKey(docs[i])))throw Error("Draft berubah. Muat ulang daftar.");
+   fresh.forEach(d=>tx.delete(d.ref));
+ });
+}
+async function publishAcademicDrafts(docs,cls,sem){
+ if(!isAdmin()||!confirm("Publikasikan "+docs.length+" perubahan untuk "+cls+" semester "+sem+"?"))return;
+ const [recordSnap,summarySnap]=await Promise.all([db.collection("records").get({source:"server"}),db.collection("studentSummaries").get({source:"server"})]);
+ const before=new Map(recordSnap.docs.map(d=>[d.id,{id:d.id,...d.data()}])),after=new Map(before);
+ for(const d of docs){
+   const row=d.data(),old=before.get(d.id);
+   if(row.kelas!==cls||String(row.semester)!==String(sem)||old&&(old.kelas!==cls||String(old.semester)!==String(sem)||String(old.nis)!==String(row.nis)))throw Error("Identitas draft tidak cocok.");
+   if(row.deleted)after.delete(d.id);else{const {deleted,updatedAt,...data}=row;after.set(d.id,{...data,id:d.id});}
+ }
+ const summaries=buildAcademicSummaries([...after.values()]);
+ const oldSummaries=new Map(summarySnap.docs.map(d=>[d.id,d]));
+ const changes=[];
+ for(const [id,row] of summaries){const old=oldSummaries.get(id)?.data();if(!old||Object.keys(row).some(k=>row[k]!==old[k]))changes.push({id,row});}
+ for(const [id] of oldSummaries)if(!summaries.has(id))changes.push({id,row:null});
+ if(docs.length*3+changes.length+1>500)throw Error("Publikasi melebihi batas transaksi atomik. Tidak ada data diubah.");
+ const version=db.collection("academicVersions").doc();
+ await db.runTransaction(async tx=>{
+   const refs=[...recordSnap.docs.map(d=>d.ref),...summarySnap.docs.map(d=>d.ref),...docs.map(d=>d.ref),...docs.filter(d=>!before.has(d.id)).map(d=>db.collection("records").doc(d.id)),...changes.filter(c=>!oldSummaries.has(c.id)).map(c=>db.collection("studentSummaries").doc(c.id))];
+   const expected=[...recordSnap.docs,...summarySnap.docs,...docs];
+   const fresh=await Promise.all(refs.map(ref=>tx.get(ref)));
+   if(fresh.some((d,i)=>academicSnapshotKey(d)!==(i<expected.length?academicSnapshotKey(expected[i]):null)))throw Error("Data berubah. Muat ulang sebelum publikasi.");
+   const stamp=firebase.firestore.FieldValue.serverTimestamp();
+   for(const d of docs){
+     const ref=db.collection("records").doc(d.id),old=before.get(d.id),next=after.get(d.id);
+     tx.set(version.collection("rows").doc(d.id),{before:old||null,after:next||null});
+     if(next){const {id,...row}=next;tx.set(ref,{...row,updatedAt:stamp});}else tx.delete(ref);
+     tx.delete(d.ref);
+   }
+   for(const c of changes){const ref=db.collection("studentSummaries").doc(c.id);if(c.row)tx.set(ref,{...c.row,updatedAt:stamp});else tx.delete(ref);}
+   tx.set(version,{kelas:cls,semester:sem,count:docs.length,actor:currentUser.uid,publishedAt:stamp});
+ });
+ msg("gradeImportMessage","Nilai dan ringkasan berhasil dipublikasikan.","success");
+ await loadRoleData(["records"]);renderAdminAcademic();renderAdminDashboard();
+}
+function buildAcademicSummaries(rows){
+ const byNis=new Map(),out=new Map();
+ for(const r of rows){const n=String(r.nis);if(!byNis.has(n))byNis.set(n,[]);byNis.get(n).push(r);}
+ const classes=new Map();for(const [n,rs] of byNis)classes.set(n,latestRecord(rs)?.kelas);
+ for(const [nis,rs] of byNis){const cls=classes.get(nis);for(const r of rs){
+ const cohort=[...byNis].filter(([n])=>classes.get(n)===cls).map(([,list])=>list.find(x=>String(x.semester)===String(r.semester))).filter(Boolean);
+ const ranked=cohort.map(x=>({nis:String(x.nis),a:rowAvg(x)||0})).sort((a,b)=>b.a-a.a);
+ out.set(slug(nis)+"_"+slug(r.semester),{nis,nama:r.nama||"",kelas:cls,semester:r.semester,studentAverage:rowAvg(r),rank:ranked.findIndex(x=>x.nis===nis)+1||null,classSize:ranked.length,cohortMode:"current_class"});
+ }}
+ return out;
 }
 $("refreshAcademicDraftsBtn").onclick=()=>refreshAcademicDrafts().catch(e=>msg("gradeImportMessage",e.message,"error"));
 
