@@ -173,6 +173,9 @@ service cloud.firestore {
         && request.resource.data.seen.size() <= 1000;
     }
     // Academic imports are private until explicitly published.
+    match /academicControl/{id} {
+      allow read, write: if isAdmin();
+    }
     match /academicDrafts/{id} {
       allow read, write: if isAdmin();
     }
