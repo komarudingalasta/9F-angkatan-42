@@ -493,11 +493,16 @@ async function refreshAcademicDrafts(){
  $("academicDraftList").replaceChildren();
  for(const [key,docs] of groups){
    const [cls,sem]=JSON.parse(key),p=document.createElement("div");
-   p.textContent=cls+" · Semester "+sem+" · "+docs.length+" draft · "+docs.filter(d=>d.data().deleted).length+" penghapusan ";
+   p.className="academic-version-card";
+   const heading=document.createElement("strong");heading.textContent=cls+" · Semester "+sem;
+   const meta=document.createElement("p");meta.textContent="DRAFT · "+docs.length+" perubahan · "+docs.filter(d=>d.data().deleted).length+" penghapusan";
+   const actions=document.createElement("div");actions.className="academic-version-actions";p.append(heading,meta,actions);
+   const detail=document.createElement("details"),summary=document.createElement("summary");summary.textContent="Periksa daftar siswa";detail.append(summary);
+   for(const d of docs){const row=d.data(),line=document.createElement("p");line.textContent=row.nis+" · "+row.nama+" · "+(row.deleted?"Hapus nilai":Object.keys(row.scores||{}).length+" mata pelajaran");detail.append(line);}p.append(detail);
    for(const [label,action] of [["Publish",()=>publishAcademicDrafts(docs,cls,sem)],["Batalkan draft",()=>discardAcademicDrafts(docs)]]){
-     const b=document.createElement("button");b.type="button";b.className="btn ghost compact";b.textContent=label;
+     const b=document.createElement("button");b.type="button";b.className=label==="Publish"?"btn primary compact":"btn ghost compact";b.textContent=label==="Publish"?"Publikasikan nilai":label;
      b.onclick=async()=>{if(academicPublishingBusy)return;academicPublishingBusy=true;b.disabled=true;try{await action();await refreshAcademicDrafts()}catch(e){msg("gradeImportMessage",e.message,"error")}finally{academicPublishingBusy=false;b.disabled=false}};
-     p.append(b);
+     actions.append(b);
    }
    $("academicDraftList").append(p);
  }
@@ -569,7 +574,7 @@ async function refreshAcademicHistory(){
  const el=$("academicHistoryList");el.replaceChildren();
  for(const d of snap.docs){
    const v=d.data(),p=document.createElement("div"),b=document.createElement("button");
-   p.textContent=v.kelas+" · Semester "+v.semester+" · "+v.count+" perubahan · "+(v.publishedAt?.toDate().toLocaleString("id-ID")||"");
+   p.className="academic-version-card";p.textContent=v.kelas+" · Semester "+v.semester+" · "+v.count+" perubahan · "+(v.publishedAt?.toDate().toLocaleString("id-ID")||"");
    b.type="button";b.className="btn ghost compact";b.textContent="Lihat perubahan";
    b.onclick=async()=>{try{
      const rows=await d.ref.collection("rows").get({source:"server"});
