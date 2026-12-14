@@ -40,7 +40,8 @@ if(rankAward&&Number.isInteger(position)&&position>=1&&position<=10){
  fit(edition,148.5,25,220,8,14,10,1,true,'#FFFFFF',true);
  d.setFillColor(metal);d.circle(148.5,57,16,'F');d.setFillColor(dark);d.circle(148.5,57,13,'F');
  fit(String(position),148.5,46,24,22,43,20,1,true,'#FFFFFF',true);
- if(position===1){d.setDrawColor(metal);d.setLineWidth(.8);d.line(55,57,126,57);d.line(171,57,242,57);}
+ if(o.photo){const size=position===1?35:position<=3?30:26,x=287-size-8,y=40;d.setFillColor(metal);d.roundedRect(x-1,y-1,size+2,size+2,2,2,'F');d.setFillColor('#FFFFFF');d.rect(x,y,size,size,'F');image(d,o.photo,x+1,y+1,size-2,size-2);}
+ if(position===1){d.setDrawColor(metal);d.setLineWidth(.8);d.line(55,57,126,57);d.line(171,57,o.photo?232:242,57);}
  else if(position<=3){d.setDrawColor(metal);d.setLineWidth(.6);d.line(80,57,126,57);d.line(171,57,217,57);}
  fit('SERTIFIKAT PENGHARGAAN',148.5,77,250,10,23,15,1,true,dark,true);
  fit('Diberikan kepada',148.5,90,250,7,13,10,1,false,ink,true);
