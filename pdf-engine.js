@@ -35,6 +35,14 @@ if(rankAward&&Number.isInteger(position)&&position>=1&&position<=10){
  const [dark,metal,paper,edition]=position===1?['#541B36','#D9B66B','#FFFAF2','CHAMPION']:position<=3?['#183657','#B8C9DD','#F4F7FC','EXCELLENCE']:['#14554B','#B9D9C4','#F4FAF7','ACHIEVEMENT'];
  d.setFillColor(paper);d.rect(0,0,297,210,'F');
  d.setFillColor(dark);d.rect(205,0,92,210,'F');d.setFillColor(metal);d.rect(0,0,205,3,'F');d.rect(205,0,4,210,'F');
+ // Kawung-inspired vector ornament, kept outside the content area.
+ function kawung(cx,cy,r){d.ellipse(cx-r*.46,cy,r*.48,r*.24,'S');d.ellipse(cx+r*.46,cy,r*.48,r*.24,'S');d.ellipse(cx,cy-r*.46,r*.24,r*.48,'S');d.ellipse(cx,cy+r*.46,r*.24,r*.48,'S');d.circle(cx,cy,r*.09,'F');}
+ d.setDrawColor(metal);d.setFillColor(metal);d.setLineWidth(.22);
+ for(let y=7;y<=203;y+=8)kawung(207,y,1.7);
+ for(let x=152;x<=196;x+=11)for(let y=7;y<=29;y+=11)kawung(x,y,4.5);
+ d.setDrawColor(metal);d.setLineWidth(.35);
+ for(let x=220;x<=282;x+=10)kawung(x,205,3.6);
+
  image(d,id.logo,14,13,16,16);const hx=id.logo?34:15;
  fit(id.school||o.school||'PAKKOM STUDENT ANALYTICS',hx,13,190-hx,14,15,10,2,true,dark);
  fit('STUDENT ACHIEVEMENT AWARDS',15,35,177,8,11,9,1,true,dark);
