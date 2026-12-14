@@ -550,6 +550,25 @@ function buildAcademicSummaries(rows){
  }}
  return out;
 }
+async function refreshAcademicHistory(){
+ if(!isAdmin())return;
+ const snap=await db.collection("academicVersions").orderBy("publishedAt","desc").limit(30).get({source:"server"});
+ const el=$("academicHistoryList");el.replaceChildren();
+ for(const d of snap.docs){
+   const v=d.data(),p=document.createElement("div"),b=document.createElement("button");
+   p.textContent=v.kelas+" · Semester "+v.semester+" · "+v.count+" perubahan · "+(v.publishedAt?.toDate().toLocaleString("id-ID")||"");
+   b.type="button";b.className="btn ghost compact";b.textContent="Lihat perubahan";
+   b.onclick=async()=>{try{
+     const rows=await d.ref.collection("rows").get({source:"server"});
+     const lines=[];
+     for(const row of rows.docs){const {before,after}=row.data();const a=before?.scores||{},z=after?.scores||{};for(const k of new Set([...Object.keys(a),...Object.keys(z)])){if(a[k]!==z[k])lines.push((after?.nis||before?.nis||row.id)+" · "+k+" : "+(a[k]??"—")+" → "+(z[k]??"—"));}}
+     const pre=document.createElement("pre");pre.style.whiteSpace="pre-wrap";pre.textContent=lines.join("\n")||"Tidak ada perubahan nilai.";p.append(pre);b.disabled=true;
+   }catch(e){msg("gradeImportMessage",e.message,"error")}};
+   p.append(b);el.append(p);
+ }
+ if(snap.empty)el.textContent="Belum ada riwayat publikasi.";
+}
+$("refreshAcademicHistoryBtn").onclick=()=>refreshAcademicHistory().catch(e=>msg("gradeImportMessage",e.message,"error"));
 $("refreshAcademicDraftsBtn").onclick=()=>refreshAcademicDrafts().catch(e=>msg("gradeImportMessage",e.message,"error"));
 
 let editingGradeId=null,editingGradeBase=null,editingGradeDraftKey=null;
