@@ -23,3 +23,17 @@ test('manifest and local assets exist',()=>{
   assert.ok(fs.existsSync(url.split('?')[0]),url);
  }
 });
+
+test('student document panel loads without undeclared variables',async()=>{
+ const start=app.indexOf('async function loadDocuments()');
+ assert.ok(start>=0);
+ const end=app.indexOf("\n$('publicationControl')",start);
+ assert.ok(end>start);
+ const nodes={};
+ const $=id=>nodes[id]??={classList:{add(){},remove(){}},replaceChildren(){},textContent:''};
+ const query={where(){return this},async get(){return {empty:true}}};
+ const context={$,currentUser:{uid:'s'},profile:{nis:'100'},db:{collection(){return query}}};
+ const load=vm.runInNewContext('"use strict";'+app.slice(start,end)+';loadDocuments',context);
+ await load();
+ assert.equal(nodes.studentDocsStatus.textContent,'');
+});
