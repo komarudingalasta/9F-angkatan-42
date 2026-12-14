@@ -515,6 +515,8 @@ async function discardAcademicDrafts(docs){
 }
 async function publishAcademicDrafts(docs,cls,sem){
  if(!isAdmin()||!confirm("Publikasikan "+docs.length+" perubahan untuk "+cls+" semester "+sem+"?"))return;
+ const guard=db.collection("academicControl").doc("publication");
+ const guardBefore=await guard.get({source:"server"});
  const [recordSnap,summarySnap]=await Promise.all([db.collection("records").get({source:"server"}),db.collection("studentSummaries").get({source:"server"})]);
  const before=new Map(recordSnap.docs.map(d=>[d.id,{id:d.id,...d.data()}])),after=new Map(before);
  for(const d of docs){
@@ -527,9 +529,11 @@ async function publishAcademicDrafts(docs,cls,sem){
  const changes=[];
  for(const [id,row] of summaries){const old=oldSummaries.get(id)?.data();if(!old||Object.keys(row).some(k=>row[k]!==old[k]))changes.push({id,row});}
  for(const [id] of oldSummaries)if(!summaries.has(id))changes.push({id,row:null});
- if(docs.length*3+changes.length+1>500)throw Error("Publikasi melebihi batas transaksi atomik. Tidak ada data diubah.");
+ if(docs.length*3+changes.length+2>500)throw Error("Publikasi melebihi batas transaksi atomik. Tidak ada data diubah.");
  const version=db.collection("academicVersions").doc();
  await db.runTransaction(async tx=>{
+   const guardNow=await tx.get(guard);
+   if(academicSnapshotKey(guardNow)!==academicSnapshotKey(guardBefore))throw Error("Publikasi lain telah berlangsung. Muat ulang.");
    const refs=[...recordSnap.docs.map(d=>d.ref),...summarySnap.docs.map(d=>d.ref),...docs.map(d=>d.ref),...docs.filter(d=>!before.has(d.id)).map(d=>db.collection("records").doc(d.id)),...changes.filter(c=>!oldSummaries.has(c.id)).map(c=>db.collection("studentSummaries").doc(c.id))];
    const expected=[...recordSnap.docs,...summarySnap.docs,...docs];
    const fresh=await Promise.all(refs.map(ref=>tx.get(ref)));
@@ -543,6 +547,7 @@ async function publishAcademicDrafts(docs,cls,sem){
    }
    for(const c of changes){const ref=db.collection("studentSummaries").doc(c.id);if(c.row)tx.set(ref,{...c.row,updatedAt:stamp});else tx.delete(ref);}
    tx.set(version,{kelas:cls,semester:sem,count:docs.length,actor:currentUser.uid,publishedAt:stamp});
+   tx.set(guard,{version:version.id,updatedAt:stamp});
  });
  msg("gradeImportMessage","Nilai dan ringkasan berhasil dipublikasikan.","success");
  await loadRoleData(["records"]);renderAdminAcademic();renderAdminDashboard();
