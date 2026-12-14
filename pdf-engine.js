@@ -58,11 +58,11 @@ if(rankAward&&Number.isInteger(position)&&position>=1&&position<=10){
  fit(o.name||o.nis,15,106,177,28,32,15,2,true,dark);
  fit('Posisi Akademik ke-'+position,15,137,177,12,23,15,1,true,dark);
  fit(['Kelas '+(o.kelas||'-'),period||semester,id.year||o.schoolYear].filter(Boolean).join(' | '),15,152,177,13,13,9,2);
- fit([id.city,docDate(o.documentDate||o.publishedDate)].filter(Boolean).join(', '),15,169,177,6,10,8);
- fit(id.job||'Wali Kelas',15,175,177,6,10,8);
- if(id.mode==='draw')image(d,id.signature,15,181,75,10);
- fit(id.teacher||o.teacher||'',15,192,177,7,13,9,1,true,dark);
- fit([id.nip?'NIP '+id.nip:'',o.status==='published'?'':'DRAF - BELUM TERBIT'].filter(Boolean).join(' | '),15,200,177,5,9,8);
+ fit([id.city,docDate(o.documentDate||o.publishedDate)].filter(Boolean).join(', '),15,163,177,6,10,8);
+ fit(id.job||'Wali Kelas',15,170,177,6,10,8);
+ if(id.mode==='draw')image(d,id.signature,15,179,43,17);
+ fit(id.teacher||o.teacher||'',15,195,177,6,13,9,1,true,dark);
+ fit([id.nip?'NIP '+id.nip:'',o.status==='published'?'':'DRAF - BELUM TERBIT'].filter(Boolean).join(' | '),15,202,177,5,9,8);
  fit(edition+' EDITION',251,12,76,10,14,9,1,true,metal,true);
  const portrait=position===1?58:position<=3?52:46;
  if(o.photo){const x=251-portrait/2,y=29;d.setFillColor(metal);d.roundedRect(x-1,y-1,portrait+2,portrait+2,4,4,'F');d.setFillColor('#FFFFFF');d.roundedRect(x,y,portrait,portrait,3,3,'F');image(d,o.photo,x+2,y+2,portrait-4,portrait-4);}
