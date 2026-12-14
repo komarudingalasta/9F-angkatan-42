@@ -18,3 +18,30 @@ test('Firestore rules compile and enforce role isolation',async()=>{
  await assertFails(setDoc(doc(s,'studentCelebrations/a'),{theme:'ocean',seen:[]}));
  }finally{await env.cleanup()}
 });
+
+test('helper writes only canonical attendance for own class today',async()=>{
+ const env=await initializeTestEnvironment({projectId:'demo-pakkom-stable',firestore:{rules:fs.readFileSync('firestore.rules','utf8')}});
+ try{
+ await env.clearFirestore();
+ const date=new Date(Date.now()+7*3600000).toISOString().slice(0,10);
+ await env.withSecurityRulesDisabled(async c=>{
+ const db=c.firestore();
+ await Promise.all([
+ setDoc(doc(db,'users/h'),{role:'student',nis:'101',attendanceHelper:true,attendanceHelperClass:'9F'}),
+ setDoc(doc(db,'classRoster/100'),{nis:'100',name:'Synthetic Student',kelas:'9F'}),
+ setDoc(doc(db,'classRoster/200'),{nis:'200',name:'Other Class',kelas:'9G'}),
+ setDoc(doc(db,'schoolDays/'+date),{kind:'active'})
+ ]);
+ });
+ const db=env.authenticatedContext('h').firestore();
+ const row={nis:'100',name:'Synthetic Student',kelas:'9F',date,status:'Hadir',note:'',source:'Petugas Siswa',helperUid:'h'};
+ await assertSucceeds(setDoc(doc(db,'attendance/100_'+date),row));
+ await assertFails(setDoc(doc(db,'attendance/duplicate'),row));
+ await assertFails(setDoc(doc(db,'attendance/100_2000-01-01'),{...row,date:'2000-01-01'}));
+ await assertFails(setDoc(doc(db,'attendance/999_'+date),{...row,nis:'999'}));
+ await assertFails(setDoc(doc(db,'attendance/200_'+date),{...row,nis:'200',name:'Other Class',kelas:'9G'}));
+ await assertFails(setDoc(doc(db,'attendance/100_'+date),{...row,note:'private'}));
+ await env.withSecurityRulesDisabled(async c=>setDoc(doc(c.firestore(),'attendance/100_'+date),{...row,source:'Manual'}));
+ await assertFails(setDoc(doc(db,'attendance/100_'+date),row));
+ }finally{await env.cleanup()}
+});
