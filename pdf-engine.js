@@ -30,6 +30,31 @@ function block(x,y,w,h,c){d.setFillColor(c);d.roundedRect(x,y,w,h,4,4,'F')}
 function fit(v,x,y,w,h,z,min,max=1,b=false,c=ink,center=false){d.setTextColor(c);d.setFont('helvetica',b?'bold':'normal');let lines,step;for(;z>=min;z--){d.setFontSize(z);lines=d.splitTextToSize(clean(v),w);step=z*25.4/72*1.12;if(lines.length<=max&&lines.length*step<=h)break}if(z<min){z=min;d.setFontSize(z);step=z*25.4/72*1.12;lines=d.splitTextToSize(clean(v),w);if(lines.length>max||lines.length*step>h)throw Error('Teks sertifikat terlalu panjang: '+String(v).slice(0,40));}d.text(lines,x,y+z*25.4/72*.82,{align:center?'center':'left',lineHeightFactor:1.12});}
 const date=v=>String(v||'').replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g,(_,y,m,day)=>Number(day)+' '+['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'][Number(m)-1]+' '+y);
 const period=date(o.period),semester=o.semester?'Semester '+o.semester:'';const subject=String(o.title||'').split(/\s+[—–-]\s+/).slice(1).join(' - ');
+const rankAward=['top3','top10'].includes(o.kind),position=Number(o.position||String(o.description||'').match(/posisi akademik (\d+)/i)?.[1]);
+if(rankAward&&Number.isInteger(position)&&position>=1&&position<=10){
+ const tier=position===1?['#70233E','#B38A39','#FFF9ED','CHAMPION EDITION']:position<=3?['#203C65','#8796AC','#F4F7FC','EXCELLENCE EDITION']:['#17594D','#B38A39','#F5FAF6','ACHIEVEMENT EDITION'];
+ const [dark,metal,paper,edition]=tier;
+ d.setFillColor(paper);d.rect(0,0,297,210,'F');d.setDrawColor(dark);d.setLineWidth(1.4);d.rect(6,6,285,198);d.setDrawColor(metal);d.setLineWidth(.5);d.rect(9,9,279,192);
+ d.setFillColor(dark);d.rect(10,10,277,27,'F');image(d,id.logo,15,13,20,20);
+ fit(id.school||o.school||'PAKKOM STUDENT ANALYTICS',148.5,13,220,10,19,11,1,true,'#FFFFFF',true);
+ fit(edition,148.5,25,220,8,14,10,1,true,'#FFFFFF',true);
+ d.setFillColor(metal);d.circle(148.5,57,16,'F');d.setFillColor(dark);d.circle(148.5,57,13,'F');
+ fit(String(position),148.5,46,24,22,43,20,1,true,'#FFFFFF',true);
+ if(position===1){d.setDrawColor(metal);d.setLineWidth(.8);d.line(55,57,126,57);d.line(171,57,242,57);}
+ else if(position<=3){d.setDrawColor(metal);d.setLineWidth(.6);d.line(80,57,126,57);d.line(171,57,217,57);}
+ fit('SERTIFIKAT PENGHARGAAN',148.5,77,250,10,23,15,1,true,dark,true);
+ fit('Diberikan kepada',148.5,90,250,7,13,10,1,false,ink,true);
+ fit(o.name||o.nis,148.5,100,250,25,36,16,2,true,dark,true);
+ fit('POSISI AKADEMIK KE-'+position,148.5,128,250,11,25,16,1,true,dark,true);
+ fit(['Kelas '+(o.kelas||'-'),period||semester,id.year||o.schoolYear].filter(Boolean).join(' | '),148.5,142,250,9,14,10,1,false,ink,true);
+ fit('Rata-rata nilai: '+fmt(o.value),148.5,153,250,8,14,10,1,true,ink,true);
+ fit([id.city,docDate(o.documentDate||o.publishedDate)].filter(Boolean).join(', '),148.5,165,230,6,11,8,1,false,ink,true);
+ fit(id.job||'Wali Kelas',148.5,171,230,6,11,8,1,false,ink,true);
+ if(id.mode==='draw')image(d,id.signature,110,177,77,10);
+ fit(id.teacher||o.teacher||'',148.5,187,230,7,13,9,1,true,ink,true);
+ fit([id.nip?'NIP '+id.nip:'',o.status==='published'?'':'DRAF - BELUM TERBIT'].filter(Boolean).join(' | '),148.5,195,250,5,9,8,1,false,ink,true);
+ if(o.preview)return d.output('blob');d.save('Sertifikat-'+o.nis+'.pdf');return;
+}
 d.setFillColor('#F4F2ED');d.rect(0,0,297,210,'F');block(7,7,283,29,ink);image(d,id.logo,12,11,20,20);const hx=id.logo?37:14;
 fit(id.school||o.school||'PAKKOM STUDENT ANALYTICS',hx,10,283-hx,9,17,10,1,true,'#ADC8F5');fit('STUDENT ACHIEVEMENT AWARDS',hx,21,283-hx,12,22,14,1,true,'#FFFFFF');
 block(7,40,181,115,main);block(192,40,98,66,metric);block(192,110,98,45,accent);block(7,159,166,44,'#FFFFFF');block(177,159,113,44,'#FFFFFF');
