@@ -759,7 +759,8 @@ async function approveLeave(req){
         kelas:req.kelas||"",
         date:d,
         status:req.type,
-        note:req.note||"",
+        // Private reason remains in leaveRequests (admin and owner only).
+        note:"",
         source:"Pengajuan",
         leaveRequestId:req.id,
         updatedAt:firebase.firestore.FieldValue.serverTimestamp()
