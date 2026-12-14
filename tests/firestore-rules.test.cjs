@@ -80,3 +80,51 @@ test('academic drafts and publication backups are admin only',async()=>{
  require('node:assert/strict').equal(official.data().scores.math,85);
  }finally{await env.cleanup()}
 });
+
+test('36 student publication and recovery transaction preserves visibility and backups',async()=>{
+ const {writeBatch,runTransaction}=require('firebase/firestore');
+ const assert=require('node:assert/strict');
+ const env=await initializeTestEnvironment({projectId:'demo-pakkom-stable',firestore:{rules:fs.readFileSync('firestore.rules','utf8')}});
+ try{
+ await env.clearFirestore();
+ const ids=Array.from({length:36},(_,i)=>String(100+i));
+ await env.withSecurityRulesDisabled(async c=>{
+ const db=c.firestore(),b=writeBatch(db);
+ b.set(doc(db,'users/a'),{role:'admin'});
+ for(const nis of ids){b.set(doc(db,'users/s'+nis),{role:'student',nis});b.set(doc(db,'records/'+nis+'_2'),{nis,semester:'2',kelas:'9F',scores:{math:80}});}
+ await b.commit();
+ });
+ const a=env.authenticatedContext('a').firestore(),s=env.authenticatedContext('s100').firestore();
+ const batch=writeBatch(a);
+ for(const nis of ids)batch.set(doc(a,'academicDrafts/'+nis+'_2'),{nis,semester:'2',kelas:'9F',scores:{math:90}});
+ await assertSucceeds(batch.commit());
+ assert.equal((await getDoc(doc(s,'records/100_2'))).data().scores.math,80);
+ await assertFails(getDoc(doc(s,'academicDrafts/100_2')));
+ await assertFails(getDoc(doc(s,'academicControl/publication')));
+ async function publish(version){
+ await runTransaction(a,async tx=>{
+ const guard=doc(a,'academicControl/publication');await tx.get(guard);
+ const rows=await Promise.all(ids.map(async nis=>({nis,old:await tx.get(doc(a,'records/'+nis+'_2')),draft:await tx.get(doc(a,'academicDrafts/'+nis+'_2'))})));
+ for(const {nis,old,draft} of rows){
+ const id=nis+'_2',next=draft.data();
+ tx.set(doc(a,'academicVersions/'+version+'/rows/'+id),{before:old.data(),after:next});
+ tx.set(old.ref,next);tx.delete(draft.ref);
+ tx.set(doc(a,'studentSummaries/'+id),{nis,semester:'2',studentAverage:next.scores.math});
+ }
+ tx.set(doc(a,'academicVersions/'+version),{count:36});tx.set(guard,{version});
+ });
+ }
+ await assertSucceeds(publish('v1'));
+ assert.equal((await getDoc(doc(s,'records/100_2'))).data().scores.math,90);
+ assert.equal((await getDoc(doc(s,'studentSummaries/100_2'))).data().studentAverage,90);
+ await assertFails(getDoc(doc(s,'records/101_2')));
+ const recovery=writeBatch(a);
+ for(const nis of ids){const id=nis+'_2',backup=await getDoc(doc(a,'academicVersions/v1/rows/'+id));recovery.set(doc(a,'academicDrafts/'+id),backup.data().before);}
+ await assertSucceeds(recovery.commit());
+ assert.equal((await getDoc(doc(s,'records/100_2'))).data().scores.math,90);
+ await assertSucceeds(publish('v2'));
+ assert.equal((await getDoc(doc(s,'records/100_2'))).data().scores.math,80);
+ assert.equal((await getDoc(doc(s,'studentSummaries/100_2'))).data().studentAverage,80);
+ assert.equal((await getDoc(doc(a,'academicVersions/v1/rows/100_2'))).data().after.scores.math,90);
+ }finally{await env.cleanup()}
+});
