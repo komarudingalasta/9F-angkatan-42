@@ -28,4 +28,4 @@ jobs:
           distribution: temurin
           java-version: '21'
       - run: npm install --no-save --package-lock=false firebase-tools@14 @firebase/rules-unit-testing@4 firebase@11
-      - run: npx firebase emulators:exec --only firestore --project demo-pakkom-stable --config tests/firebase-emulator.json "node --test tests/firestore-rules.test.cjs"
+      - run: npx firebase emulators:exec --only firestore --project demo-pakkom-stable --config firebase.emulator.json "node --test tests/firestore-rules.test.cjs"
