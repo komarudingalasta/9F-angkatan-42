@@ -146,6 +146,16 @@ service cloud.firestore {
       allow read: if isAdmin() || (isStudent() && resource.data.nis == myNis() && resource.data.status == "published");
       allow create, update, delete: if isAdmin();
     }
+    // Private, cosmetic achievement preferences used by app.js.
+    match /studentCelebrations/{uid} {
+      allow get: if isStudent() && request.auth.uid == uid;
+      allow create, update: if isStudent() && request.auth.uid == uid
+        && request.resource.data.keys().hasAll(['theme', 'seen'])
+        && request.resource.data.keys().hasOnly(['theme', 'seen'])
+        && request.resource.data.theme in ['ocean', 'gold', 'emerald', 'purple', 'elite']
+        && request.resource.data.seen is list
+        && request.resource.data.seen.size() <= 1000;
+    }
     match /{document=**} {
       allow read, write: if false;
     }
