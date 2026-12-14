@@ -14,6 +14,12 @@ test('academic publishing controls render at mobile and desktop widths',async()=
  assert.deepEqual(await page.locator('#gradeImportMode option').evaluateAll(nodes=>nodes.map(n=>n.value)),['merge','replace','semester']);
  await page.locator('#academicUploadPanel').evaluate(el=>{for(let p=el;p;p=p.parentElement){p.classList.remove('hidden');p.style.display='block';}});
  assert.ok(await page.locator('#gradeFile').isVisible());
+ assert.equal(await page.locator('#downloadGradeTemplateBtn').count(),1);
+ assert.deepEqual(await page.locator('#gradeTemplateSemester option').evaluateAll(nodes=>nodes.map(n=>n.value)),['1','2','3','4','5','6']);
+ await page.evaluate(()=>{const el=document.createElement('div');el.className='aw-card-head';el.innerHTML='<div><label>Tanggal dokumen <input type="date" data-aw-date="0"></label></div><input type="checkbox">';document.body.append(el);});
+ const date=await page.locator('[data-aw-date]').boundingBox(),check=await page.locator('.aw-card-head input[type=checkbox]').boundingBox();
+ assert.ok(date.width>=150&&date.height>=44);
+ assert.ok(check.width<=26&&check.height<=26);
  await page.close();
  }
  }finally{await browser.close()}
