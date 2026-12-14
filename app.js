@@ -443,6 +443,23 @@ async function previewAcademicImport(){
   $("gradePreview").textContent=same+" sama · "+changed+" berbeda · "+added+" baru · "+removed+" dihapus dari draft\n"+details.join("\n");
   $("saveGradeImportBtn").disabled=!plan.length;
 }
+$("downloadGradeTemplateBtn").onclick=async()=>{
+ if(!isAdmin())return;
+ const uid=currentUser.uid,btn=$("downloadGradeTemplateBtn");btn.disabled=true;
+ try{
+ const semester=$("gradeTemplateSemester").value;
+ const roster=activeRoster().filter(x=>x.nis&&x.name&&x.kelas);
+ if(!roster.length)throw Error("Daftar siswa belum tersedia.");
+ const keys=scoreKeys(records);
+ if(!keys.length)throw Error("Belum ada mata pelajaran pada data nilai.");
+ await ensureExcel();
+ if(!isAdmin()||currentUser.uid!==uid)return;
+ const data=[["NIS","Nama","Kelas","Semester",...keys],...roster.map(x=>[String(x.nis),x.name,x.kelas,semester,...keys.map(()=>null)])];
+ const sheet=XLSX.utils.aoa_to_sheet(data);sheet["!cols"]=[{wch:18},{wch:36},{wch:12},{wch:12},...keys.map(k=>({wch:Math.max(15,k.length+2)}))];
+ const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,sheet,"Nilai");XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([["Petunjuk"],["Isi nilai 0–100. Kosongkan nilai yang belum tersedia."],["Gunakan Update & Merge untuk mempertahankan nilai lama."],["Hapus baris siswa yang tidak ingin diimpor. Jangan ubah NIS."]]),"Petunjuk");
+ XLSX.writeFile(wb,"Template_Nilai_Semester_"+semester+".xlsx");
+ }catch(e){msg("gradeImportMessage",e.message,"error")}finally{btn.disabled=false}
+};
 $("gradeFile").addEventListener("change",async()=>{
   const generation=++academicPreviewGeneration;gradeImportRows=[];academicImportPlan=null;$("saveGradeImportBtn").disabled=true;
   const f=$("gradeFile").files[0];if(!f)return;
