@@ -404,8 +404,9 @@ async function parseWorkbook(file){
 }
 function keyMap(row){const m={};Object.keys(row).forEach(k=>m[String(k).trim().toLowerCase()]=row[k]);return m}
 function normalizeScoreKey(k){return String(k).trim().toLowerCase().replace(/[^a-z0-9]+/g,"_").replace(/^_|_$/g,"")}
-let academicImportPlan=null;
+let academicImportPlan=null,academicPreviewGeneration=0,academicImportBusy=false;
 async function previewAcademicImport(){
+  const generation=++academicPreviewGeneration;
   academicImportPlan=null;$("saveGradeImportBtn").disabled=true;
   if(!isAdmin()||!gradeImportRows.length)return;
   const rows=gradeImportRows, mode=$("gradeImportMode").value;
@@ -437,15 +438,17 @@ async function previewAcademicImport(){
       details.push(row.nis+" · seluruh baris dihapus dari draft");
     }
   }
-  academicImportPlan=plan;
+  if(generation!==academicPreviewGeneration)return;
+  academicImportPlan={rows:plan,expected:new Map(drafts.docs.map(d=>[d.id,academicSnapshotKey(d)])),published:new Map(pub.docs.map(d=>[d.id,academicSnapshotKey(d)]))};
   $("gradePreview").textContent=same+" sama · "+changed+" berbeda · "+added+" baru · "+removed+" dihapus dari draft\n"+details.join("\n");
   $("saveGradeImportBtn").disabled=!plan.length;
 }
 $("gradeFile").addEventListener("change",async()=>{
-  gradeImportRows=[];academicImportPlan=null;$("saveGradeImportBtn").disabled=true;
+  const generation=++academicPreviewGeneration;gradeImportRows=[];academicImportPlan=null;$("saveGradeImportBtn").disabled=true;
   const f=$("gradeFile").files[0];if(!f)return;
   try{
     const arr=await parseWorkbook(f);
+    if(generation!==academicPreviewGeneration)return;
     gradeImportRows=arr.map(row=>{
       const m=keyMap(row),nis=String(m.nis||m.nisn||"").trim(),nama=String(m.nama||m.name||"").trim(),kelas=String(m.kelas||m.class||"").trim(),semester=String(m.semester||m.sem||"").trim();
       const scores={};let invalid=false;
@@ -463,17 +466,22 @@ $("gradeFile").addEventListener("change",async()=>{
 });
 $("gradeImportMode").addEventListener("change",()=>previewAcademicImport().catch(e=>msg("gradeImportMessage",e.message,"error")));
 $("saveGradeImportBtn").addEventListener("click",async()=>{
-  if(!isAdmin()||!academicImportPlan?.length)return;
-  const plan=academicImportPlan;
+  if(!isAdmin()||academicImportBusy||!academicImportPlan?.rows.length)return;
+  const snapshot=academicImportPlan,plan=snapshot.rows;
   if(plan.length>499)return msg("gradeImportMessage","Maksimum 499 baris per impor.","error");
   if(!confirm("Simpan "+plan.length+" perubahan sebagai draft? "+plan.filter(r=>r.deleted).length+" baris ditandai hapus. Nilai siswa tidak berubah."))return;
   $("saveGradeImportBtn").disabled=true;
   try{
-    const batch=db.batch();
-    for(const {id,...row} of plan)batch.set(db.collection("academicDrafts").doc(id),{...row,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
-    await batch.commit();academicImportPlan=null;
+    academicImportBusy=true;
+    await db.runTransaction(async tx=>{
+      const states=await Promise.all(plan.map(async row=>({row,draft:await tx.get(db.collection("academicDrafts").doc(row.id)),official:await tx.get(db.collection("records").doc(row.id))})));
+      for(const x of states){
+        if(academicSnapshotKey(x.draft)!==(snapshot.expected.get(x.row.id)??null)||academicSnapshotKey(x.official)!==(snapshot.published.get(x.row.id)??null))throw Error("Data berubah sejak preview. Muat ulang file.");
+      }
+      for(const {id,...row} of plan)tx.set(db.collection("academicDrafts").doc(id),{...row,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
+    });academicImportPlan=null;
     msg("gradeImportMessage",plan.length+" draft tersimpan. Belum dipublikasikan.","success");
-  }catch(e){msg("gradeImportMessage",e.message,"error");$("saveGradeImportBtn").disabled=false}
+  }catch(e){msg("gradeImportMessage",e.message,"error");academicImportPlan=null;$("saveGradeImportBtn").disabled=true}finally{academicImportBusy=false}
 });
 
 let academicPublishingBusy=false;
