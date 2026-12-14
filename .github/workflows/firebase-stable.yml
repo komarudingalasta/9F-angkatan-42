@@ -29,3 +29,14 @@ jobs:
           java-version: '21'
       - run: npm install --no-save --package-lock=false firebase-tools@14 @firebase/rules-unit-testing@4 firebase@11
       - run: npx firebase emulators:exec --only firestore --project demo-pakkom-stable --config firebase.emulator.json "node --test tests/firestore-rules.test.cjs"
+
+  browser-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --package-lock=false playwright@1.51.1
+      - run: npx playwright install --with-deps chromium
+      - run: node --test tests/browser-smoke.test.cjs
