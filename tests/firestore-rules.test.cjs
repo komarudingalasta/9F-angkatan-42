@@ -128,3 +128,20 @@ test('36 student publication and recovery transaction preserves visibility and b
  assert.equal((await getDoc(doc(a,'academicVersions/v1/rows/100_2'))).data().after.scores.math,90);
  }finally{await env.cleanup()}
 });
+
+test('certificate portrait remains private until publication and only owner can read',async()=>{
+ const env=await initializeTestEnvironment({projectId:'demo-pakkom-stable',firestore:{rules:fs.readFileSync('firestore.rules','utf8')}});
+ try{
+ await env.clearFirestore();
+ await env.withSecurityRulesDisabled(async c=>{const db=c.firestore();await Promise.all([setDoc(doc(db,'users/a'),{role:'admin'}),setDoc(doc(db,'users/s'),{role:'student',nis:'100'}),setDoc(doc(db,'users/t'),{role:'student',nis:'200'})]);});
+ const a=env.authenticatedContext('a').firestore(),s=env.authenticatedContext('s').firestore(),t=env.authenticatedContext('t').firestore();
+ const award={nis:'100',kind:'top3',position:1,status:'draft',photo:'synthetic-portrait'};
+ await assertSucceeds(setDoc(doc(a,'awards/test'),award));
+ await assertFails(getDoc(doc(s,'awards/test')));
+ await assertFails(getDoc(doc(t,'awards/test')));
+ await assertSucceeds(setDoc(doc(a,'awards/test'),{...award,status:'published'}));
+ await assertSucceeds(getDoc(doc(s,'awards/test')));
+ await assertFails(getDoc(doc(t,'awards/test')));
+ await assertFails(setDoc(doc(s,'awards/test'),{...award,status:'published'}));
+ }finally{await env.cleanup()}
+});
