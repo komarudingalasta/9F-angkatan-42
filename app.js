@@ -552,7 +552,7 @@ function buildAcademicSummaries(rows){
 }
 $("refreshAcademicDraftsBtn").onclick=()=>refreshAcademicDrafts().catch(e=>msg("gradeImportMessage",e.message,"error"));
 
-let editingGradeId=null;
+let editingGradeId=null,editingGradeBase=null,editingGradeDraftKey=null;
 
 $("academicTableBody").addEventListener("click",async e=>{
   const edit=e.target.closest("[data-grade-edit]");
@@ -560,11 +560,15 @@ $("academicTableBody").addEventListener("click",async e=>{
   if(edit){
     const r=records.find(x=>x.id===edit.dataset.gradeEdit);
     if(!r)return;
-    editingGradeId=r.id;
+    if(!isAdmin())return;
+    const draft=await db.collection("academicDrafts").doc(r.id).get({source:"server"}).catch(err=>{alert(err.message);return null});
+    if(!draft)return;
+    if(draft.exists&&draft.data().deleted)return alert("Baris ditandai hapus. Batalkan draft terlebih dahulu.");
+    editingGradeId=r.id;editingGradeBase=draft.exists?draft.data():r;editingGradeDraftKey=academicSnapshotKey(draft);
     $("gradeEditTitle").textContent=`Edit Nilai · ${r.nama||r.nis}`;
     $("gradeEditMeta").textContent=`NIS ${r.nis} · ${r.kelas} · Semester ${r.semester}`;
-    const keys=Object.keys(r.scores||{}).sort();
-    $("gradeEditFields").innerHTML=keys.map(k=>`<label>${esc(subjectLabel(k))}<input type="number" min="0" max="100" step="0.01" data-grade-key="${esc(k)}" value="${esc(r.scores[k])}"></label>`).join("")||'<div class="muted">Tidak ada nilai mapel.</div>';
+    const keys=Object.keys(editingGradeBase.scores||{}).sort();
+    $("gradeEditFields").innerHTML=keys.map(k=>`<label>${esc(subjectLabel(k))}<input type="number" min="0" max="100" step="0.01" data-grade-key="${esc(k)}" value="${esc(editingGradeBase.scores[k])}"></label>`).join("")||'<div class="muted">Tidak ada nilai mapel.</div>';
     $("gradeEditMessage").textContent="";
     $("gradeEditModal").classList.remove("hidden");
     return;
@@ -574,8 +578,10 @@ $("academicTableBody").addEventListener("click",async e=>{
     if(!r)return;
     if(!confirm(`Hapus nilai ${r.nama||r.nis} untuk Semester ${r.semester}?\\n\\nAkun siswa dan semester lainnya tidak akan dihapus.`))return;
     try{
-      await db.collection("records").doc(r.id).delete();
-      await loadRoleData(["records"]);await rebuildSummaries();renderAdminAcademic();renderAdminDashboard();
+      if(!isAdmin())return;
+      const ref=db.collection("academicDrafts").doc(r.id);
+      await db.runTransaction(async tx=>{const d=await tx.get(ref);const base=d.exists?d.data():r;tx.set(ref,{nis:base.nis,nama:base.nama,kelas:base.kelas,semester:base.semester,scores:{},deleted:true,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});});
+      alert("Penghapusan disimpan sebagai draft. Nilai resmi belum berubah.");
     }catch(err){alert("Gagal menghapus nilai: "+err.message)}
   }
 });
@@ -583,14 +589,18 @@ $("academicTableBody").addEventListener("click",async e=>{
 $("closeGradeEditBtn").addEventListener("click",()=>$("gradeEditModal").classList.add("hidden"));
 $("saveGradeEditBtn").addEventListener("click",async()=>{
   const r=records.find(x=>x.id===editingGradeId);if(!r)return;
-  const scores={...r.scores};
+  if(!isAdmin()||!editingGradeBase)return;
+  const scores={...editingGradeBase.scores};let invalid=false;
   $("gradeEditFields").querySelectorAll("[data-grade-key]").forEach(inp=>{
-    const n=Number(inp.value);if(Number.isFinite(n))scores[inp.dataset.gradeKey]=n;
+    const n=Number(inp.value);if(!inp.value.trim()||!Number.isFinite(n)||n<0||n>100){invalid=true;return;}scores[inp.dataset.gradeKey]=n;
   });
+  if(invalid)return msg("gradeEditMessage","Nilai wajib 0–100.","error");
+  if(!PakKomAcademic.compare(editingGradeBase.scores,scores).dirty)return msg("gradeEditMessage","Tidak ada perubahan.");
   $("saveGradeEditBtn").disabled=true;
   try{
-    await db.collection("records").doc(r.id).update({scores,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
-    await loadRoleData(["records"]);await rebuildSummaries();renderAdminAcademic();renderAdminDashboard();
+    const ref=db.collection("academicDrafts").doc(r.id),base=editingGradeBase;
+    await db.runTransaction(async tx=>{const d=await tx.get(ref);if(academicSnapshotKey(d)!==editingGradeDraftKey)throw Error("Draft berubah. Buka ulang editor.");tx.set(ref,{nis:base.nis,nama:base.nama,kelas:base.kelas,semester:base.semester,scores,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});});
+    alert("Revisi tersimpan sebagai draft. Nilai resmi belum berubah.");
     $("gradeEditModal").classList.add("hidden");
   }catch(err){msg("gradeEditMessage","Gagal menyimpan: "+err.message,"error")}
   finally{$("saveGradeEditBtn").disabled=false}
