@@ -59,3 +59,24 @@ test('leave request reasons are private to owner and admin',async()=>{
  await assertFails(getDoc(doc(env.authenticatedContext('h').firestore(),'leaveRequests/r')));
  }finally{await env.cleanup()}
 });
+
+test('academic drafts and publication backups are admin only',async()=>{
+ const env=await initializeTestEnvironment({projectId:'demo-pakkom-stable',firestore:{rules:fs.readFileSync('firestore.rules','utf8')}});
+ try{
+ await env.clearFirestore();
+ await env.withSecurityRulesDisabled(async c=>{
+ const db=c.firestore();
+ await Promise.all([setDoc(doc(db,'users/a'),{role:'admin'}),setDoc(doc(db,'users/s'),{role:'student',nis:'100'}),setDoc(doc(db,'records/r'),{nis:'100',scores:{math:85}})]);
+ });
+ const a=env.authenticatedContext('a').firestore(),s=env.authenticatedContext('s').firestore();
+ await assertSucceeds(setDoc(doc(a,'academicDrafts/r'),{nis:'100',scores:{math:92}}));
+ await assertFails(getDoc(doc(s,'academicDrafts/r')));
+ await assertFails(setDoc(doc(s,'academicDrafts/r'),{nis:'100'}));
+ await assertSucceeds(setDoc(doc(a,'academicVersions/v'),{count:1}));
+ await assertSucceeds(setDoc(doc(a,'academicVersions/v/rows/r'),{before:{math:85},after:{math:92}}));
+ await assertFails(getDoc(doc(s,'academicVersions/v/rows/r')));
+ await assertFails(setDoc(doc(a,'academicVersions/v/rows/r'),{before:null}));
+ const official=await assertSucceeds(getDoc(doc(s,'records/r')));
+ require('node:assert/strict').equal(official.data().scores.math,85);
+ }finally{await env.cleanup()}
+});
