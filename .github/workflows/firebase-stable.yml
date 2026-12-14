@@ -31,7 +31,7 @@ jobs:
       - run: npx firebase emulators:exec --only firestore --project demo-pakkom-stable --config firebase.emulator.json "node --test tests/firestore-rules.test.cjs"
 
   browser-smoke:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
