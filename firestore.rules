@@ -177,7 +177,10 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
     match /academicVersions/{id} {
-      allow read, write: if isAdmin();
+      allow read, create: if isAdmin();
+      match /rows/{rowId} {
+        allow read, create: if isAdmin();
+      }
     }
     match /{document=**} {
       allow read, write: if false;
