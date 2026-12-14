@@ -564,7 +564,25 @@ async function refreshAcademicHistory(){
      for(const row of rows.docs){const {before,after}=row.data();const a=before?.scores||{},z=after?.scores||{};for(const k of new Set([...Object.keys(a),...Object.keys(z)])){if(a[k]!==z[k])lines.push((after?.nis||before?.nis||row.id)+" · "+k+" : "+(a[k]??"—")+" → "+(z[k]??"—"));}}
      const pre=document.createElement("pre");pre.style.whiteSpace="pre-wrap";pre.textContent=lines.join("\n")||"Tidak ada perubahan nilai.";p.append(pre);b.disabled=true;
    }catch(e){msg("gradeImportMessage",e.message,"error")}};
-   p.append(b);el.append(p);
+   const rollback=document.createElement("button");rollback.type="button";rollback.className="btn ghost compact";rollback.textContent="Siapkan pemulihan";
+   rollback.onclick=async()=>{if(academicPublishingBusy)return;academicPublishingBusy=true;rollback.disabled=true;try{
+     if(!confirm("Siapkan draft pemulihan versi ini? Nilai resmi tidak langsung berubah."))return;
+     const rows=await d.ref.collection("rows").get({source:"server"});
+     if(rows.empty||rows.size>499)throw Error("Jumlah backup tidak didukung.");
+     await db.runTransaction(async tx=>{
+       const refs=rows.docs.map(row=>({row,official:db.collection("records").doc(row.id),draft:db.collection("academicDrafts").doc(row.id)}));
+       const states=await Promise.all(refs.map(async x=>({ ...x,current:await tx.get(x.official),pending:await tx.get(x.draft)})));
+       for(const x of states){
+         const {before,after}=x.row.data(),current=x.current.exists?x.current.data():null;
+         const canonical=r=>r?JSON.stringify([String(r.nis),r.nama,r.kelas,String(r.semester),Object.entries(r.scores||{}).sort(([a],[b])=>a.localeCompare(b))]):null;
+         if(x.pending.exists||canonical(current)!==canonical(after))throw Error("Nilai telah berubah atau memiliki draft: "+x.row.id);
+         const base=before||after;if(!base||base.kelas!==v.kelas||String(base.semester)!==String(v.semester))throw Error("Identitas backup tidak cocok.");
+         tx.set(x.draft,{nis:base.nis,nama:base.nama,kelas:base.kelas,semester:base.semester,scores:before?.scores||{},deleted:!before,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
+       }
+     });
+     msg("gradeImportMessage","Draft pemulihan siap diperiksa dan dipublikasikan.","success");await refreshAcademicDrafts();
+   }catch(e){msg("gradeImportMessage",e.message,"error")}finally{academicPublishingBusy=false;rollback.disabled=false}};
+   p.append(b,rollback);el.append(p);
  }
  if(snap.empty)el.textContent="Belum ada riwayat publikasi.";
 }
