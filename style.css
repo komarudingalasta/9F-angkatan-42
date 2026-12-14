@@ -187,3 +187,6 @@ label{display:block;font-size:12px;font-weight:800;margin:14px 0 6px}input,selec
 .academic-version-card summary{cursor:pointer;font-weight:600}
 .academic-version-card pre{max-height:300px;overflow:auto;white-space:pre-wrap}
 @media(max-width:600px){.academic-version-actions .btn{flex:1 1 140px;min-height:44px}}
+
+/* Award date fields must not inherit checkbox dimensions. */
+.aw-card-head>div{flex:1;min-width:0}.aw-card-head label:has([data-aw-date]){display:block;margin-top:12px}.aw-card-head input[data-aw-date]{display:block;box-sizing:border-box;width:100%;min-width:0;max-width:240px;height:44px;min-height:44px;font-size:16px;overflow-wrap:normal}.aw-card-head input[type=checkbox]{width:24px;height:24px;flex:none}
