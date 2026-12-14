@@ -8,8 +8,8 @@
 <link href="manifest.webmanifest" rel="manifest"/>
 <link href="icon.svg" rel="icon" type="image/svg+xml"/>
 <title>PakKom Student Analytics</title>
-<link href="style.css?v=23.10" rel="stylesheet"/>
-<link rel="stylesheet" href="calendar.css?v=23.10">
+<link href="style.css?v=23.12.8-rc8" rel="stylesheet"/>
+<link rel="stylesheet" href="calendar.css?v=23.11.5">
 </head>
 <body>
 <div class="startup-screen" id="bootScreen">
@@ -98,14 +98,14 @@
 <thead><tr><th>NIS</th><th>Nama</th><th>Kelas</th><th>Semester</th><th>Rata-rata</th><th>Aksi</th></tr></thead>
 <tbody id="academicTableBody"></tbody>
 </table></div></div>
-</div></div><div class="clean-sub hidden" data-subpanel="upload"><button class="clean-back" data-subback="" type="button">‹ Kembali</button><h3 class="clean-title">Import Excel</h3><div class="tab-panel" id="academicUploadPanel">
+</div></div><div class="clean-sub hidden" data-subpanel="upload"><button class="clean-back" data-subback="" type="button">‹ Kembali</button><h3 class="clean-title">Publikasi Nilai</h3><div class="tab-panel" id="academicUploadPanel">
 <div class="card">
-<span class="eyebrow">IMPORT NILAI</span><h3>Upload leger Excel</h3>
+<span class="eyebrow">ACADEMIC PUBLISHING CENTER</span><h3>1. Impor dan review nilai</h3><p class="muted">Nilai baru atau revisi disimpan sebagai draft. Siswa tetap melihat nilai resmi sampai Anda memilih Publikasikan nilai.</p>
 <p class="muted">Kolom wajib: NIS/NISN, Nama, Kelas, Semester. Kolom angka lain dibaca sebagai nilai mata pelajaran.</p>
-<input accept=".xlsx,.xls,.csv" id="gradeFile" type="file"/>
-<div class="preview-box" id="gradePreview">Belum ada file.</div>
-<button class="btn primary" disabled="" id="saveGradeImportBtn" type="button">Simpan Data Nilai</button>
-<div class="message" id="gradeImportMessage"></div>
+<label>Semester template<select id="gradeTemplateSemester"><option value="1">Semester 1</option><option value="2">Semester 2</option><option value="3">Semester 3</option><option value="4">Semester 4</option><option value="5">Semester 5</option><option value="6" selected>Semester 6</option></select></label><button class="btn ghost" type="button" id="downloadGradeTemplateBtn">Unduh Template Excel</button><p class="muted">Template berisi daftar siswa dan mata pelajaran. Isi nilai sebelum mengimpor.</p><input accept=".xlsx,.xls,.csv" id="gradeFile" type="file"/>
+<label>Metode impor<select id="gradeImportMode"><option value="merge">Update & Merge</option><option value="replace">Replace nilai pada baris yang diimpor</option><option value="semester">Replace seluruh kelas dan semester</option></select></label><div class="preview-box" style="white-space:pre-wrap;max-height:320px;overflow:auto" id="gradePreview">Belum ada file.</div>
+<button class="btn primary" disabled="" id="saveGradeImportBtn" type="button">Simpan Draft Nilai</button>
+<div class="message" id="gradeImportMessage"></div><hr/><h3>2. Draft belum dipublikasikan</h3><button class="btn ghost" id="refreshAcademicDraftsBtn" type="button">Muat daftar draft</button><div id="academicDraftList" class="muted">Klik untuk memuat.</div><hr/><h3>3. Riwayat dan pemulihan nilai</h3><button class="btn ghost" id="refreshAcademicHistoryBtn" type="button">Muat riwayat</button><div id="academicHistoryList" class="muted">Klik untuk memuat.</div>
 </div>
 </div></div><div class="clean-sub hidden" data-subpanel="subjects"><button class="clean-back" data-subback="" type="button">‹ Kembali</button><h3 class="clean-title">Mata pelajaran</h3><div class="tab-panel" id="academicSubjectsPanel">
 <div class="card"><span class="eyebrow">MAPEL</span><h3>Mata pelajaran terdeteksi</h3><div class="chip-list" id="subjectList"></div></div>
@@ -271,14 +271,15 @@
 <section aria-label="Student Awards" class="aw-page hidden" id="awardsDialog"><div class="aw-top"><strong>Student Awards</strong><button class="btn ghost" id="awardsClose" type="button">Kembali</button></div><div id="awardsDetail"></div></section>
 <dialog id="v23Dialog"><button class="btn ghost" id="v23Close">Tutup</button><div id="v23Detail"></div></dialog>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-<script src="firebase-config.js?v=23.10"></script>
+<script src="firebase-config.js?v=23.11.5"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="identity.js?v=23.10"></script>
-<script src="pdf-engine.js?v=23.10"></script>
-<script src="progress-report.js?v=23.10"></script>
-<script src="awards.js?v=23.10"></script>
-<script src="app.js?v=23.10"></script>
+<script src="identity.js?v=23.11.5"></script>
+<script src="pdf-engine.js?v=23.12.8-rc14"></script>
+<script src="progress-report.js?v=23.11.5"></script>
+<script src="awards.js?v=23.12.8-rc11"></script>
+<script src="academic-publishing.js?v=23.12.8-rc8"></script>
+<script src="app.js?v=23.12.8-rc11"></script>
 </body>
 </html>

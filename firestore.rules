@@ -39,6 +39,20 @@ service cloud.firestore {
       return me().attendanceHelperClass;
     }
 
+    // Canonical roster identity for numeric NIS.
+    function validHelperAttendance(id) {
+      let d = request.resource.data;
+      let local = request.time + duration.value(7, 'h');
+      let roster = /databases/$(database)/documents/classRoster/$(d.nis);
+      return d.nis is string && d.nis.matches('^[0-9]{1,40}$')
+        && d.date is string
+        && id == d.nis + '_' + d.date
+        && d.date == string(local.year()) + '-' + (local.month() < 10 ? '0' : '') + string(local.month()) + '-' + (local.day() < 10 ? '0' : '') + string(local.day())
+        && exists(roster) && get(roster).data.nis == d.nis
+        && get(roster).data.kelas == helperClass()
+        && get(roster).data.name == d.name;
+    }
+
     match /users/{uid} {
       allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
       allow list: if isAdmin();
@@ -76,6 +90,7 @@ service cloud.firestore {
       allow create: if isAdmin()
         || (
           isHelper()
+          && validHelperAttendance(id)
           && request.resource.data.kelas == helperClass()
           && request.resource.data.source == "Petugas Siswa"
           && request.resource.data.helperUid == request.auth.uid
@@ -91,6 +106,7 @@ service cloud.firestore {
       allow update: if isAdmin()
         || (
           isHelper()
+          && validHelperAttendance(id)
           && resource.data.kelas == helperClass()
           && request.resource.data.kelas == helperClass()
           && resource.data.source != "Pengajuan"
@@ -145,6 +161,29 @@ service cloud.firestore {
     match /awards/{id} {
       allow read: if isAdmin() || (isStudent() && resource.data.nis == myNis() && resource.data.status == "published");
       allow create, update, delete: if isAdmin();
+    }
+    // Private, cosmetic achievement preferences used by app.js.
+    match /studentCelebrations/{uid} {
+      allow get: if isStudent() && request.auth.uid == uid;
+      allow create, update: if isStudent() && request.auth.uid == uid
+        && request.resource.data.keys().hasAll(['theme', 'seen'])
+        && request.resource.data.keys().hasOnly(['theme', 'seen'])
+        && request.resource.data.theme in ['ocean', 'gold', 'emerald', 'purple', 'elite']
+        && request.resource.data.seen is list
+        && request.resource.data.seen.size() <= 1000;
+    }
+    // Academic imports are private until explicitly published.
+    match /academicControl/{id} {
+      allow read, write: if isAdmin();
+    }
+    match /academicDrafts/{id} {
+      allow read, write: if isAdmin();
+    }
+    match /academicVersions/{id} {
+      allow read, create: if isAdmin();
+      match /rows/{rowId} {
+        allow read, create: if isAdmin();
+      }
     }
     match /{document=**} {
       allow read, write: if false;

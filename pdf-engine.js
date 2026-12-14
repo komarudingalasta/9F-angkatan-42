@@ -30,6 +30,50 @@ function block(x,y,w,h,c){d.setFillColor(c);d.roundedRect(x,y,w,h,4,4,'F')}
 function fit(v,x,y,w,h,z,min,max=1,b=false,c=ink,center=false){d.setTextColor(c);d.setFont('helvetica',b?'bold':'normal');let lines,step;for(;z>=min;z--){d.setFontSize(z);lines=d.splitTextToSize(clean(v),w);step=z*25.4/72*1.12;if(lines.length<=max&&lines.length*step<=h)break}if(z<min){z=min;d.setFontSize(z);step=z*25.4/72*1.12;lines=d.splitTextToSize(clean(v),w);if(lines.length>max||lines.length*step>h)throw Error('Teks sertifikat terlalu panjang: '+String(v).slice(0,40));}d.text(lines,x,y+z*25.4/72*.82,{align:center?'center':'left',lineHeightFactor:1.12});}
 const date=v=>String(v||'').replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g,(_,y,m,day)=>Number(day)+' '+['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'][Number(m)-1]+' '+y);
 const period=date(o.period),semester=o.semester?'Semester '+o.semester:'';const subject=String(o.title||'').split(/\s+[—–-]\s+/).slice(1).join(' - ');
+const rankAward=['top3','top10'].includes(o.kind),position=Number(o.position||String(o.description||'').match(/posisi akademik (\d+)/i)?.[1]);
+if(rankAward&&Number.isInteger(position)&&position>=1&&position<=10){
+ const [dark,metal,paper,edition]=position===1?['#541B36','#D9B66B','#FFFAF2','CHAMPION']:position<=3?['#183657','#B8C9DD','#F4F7FC','EXCELLENCE']:['#14554B','#B9D9C4','#F4FAF7','ACHIEVEMENT'];
+ d.setFillColor(paper);d.rect(0,0,297,210,'F');
+ d.setFillColor(dark);d.rect(205,0,92,210,'F');d.setFillColor(metal);d.rect(0,0,205,3,'F');d.rect(205,0,4,210,'F');
+ // Original Tangerang-inspired ornament: Cisadane waves, dragon boat and ten gates.
+ function heritage(x,y,w,h,c){d.setDrawColor(c);d.setFillColor(c);d.setLineWidth(.32);const X=t=>x+t*w,Y=t=>y+t*h;
+ for(let j=0;j<3;j++)for(let i=0;i<12;i++){const u=i/12,v=(i+1)/12,base=.76+j*.09;d.line(X(u),Y(base),X((u+v)/2),Y(base-.045));d.line(X((u+v)/2),Y(base-.045),X(v),Y(base));}
+ d.line(X(.05),Y(.48),X(.18),Y(.64));d.line(X(.18),Y(.64),X(.82),Y(.64));d.line(X(.82),Y(.64),X(.96),Y(.42));d.line(X(.05),Y(.48),X(.86),Y(.48));d.line(X(.86),Y(.48),X(.96),Y(.42));
+ d.circle(X(.94),Y(.34),h*.075,'S');d.line(X(.94),Y(.27),X(.99),Y(.16));
+ for(let i=0;i<7;i++){const u=.2+i*.09;d.circle(X(u),Y(.35),h*.045,'F');d.line(X(u),Y(.4),X(u+.045),Y(.57));}
+ }
+ function gates(x,y,w,h,c){d.setDrawColor(c);d.setLineWidth(.32);d.line(x,y,x+w,y);d.line(x,y+h*.8,x+w,y+h*.8);for(let i=0;i<=10;i++){const u=x+i*w/10;d.line(u,y,u,y+h*.8);if(i<10)d.line(u,y+h*.4,u+w/10,y+h*.4);}}
+ heritage(153,8,43,21,metal);
+ gates(15,84,177,3,metal);
+ for(let i=0;i<3;i++)heritage(211+i*27,201,25,8,metal);
+ d.setDrawColor(dark);d.setLineWidth(.25);
+ for(let y=3;y<207;y+=5){d.line(205,y,209,y+2.5);d.line(209,y+2.5,205,y+5);}
+ image(d,id.logo,14,13,16,16);const hx=id.logo?34:15;
+ fit(id.school||o.school||'PAKKOM STUDENT ANALYTICS',hx,13,190-hx,14,15,10,2,true,dark);
+ fit('STUDENT ACHIEVEMENT AWARDS',15,35,177,8,11,9,1,true,dark);
+ fit('Sertifikat',15,48,177,18,39,28,1,true,dark);
+ fit('Penghargaan',15,65,177,18,39,28,1,true,dark);
+ d.setFillColor(metal);d.rect(15,88,32,2,'F');
+ fit('Diberikan kepada',15,95,177,8,13,10);
+ fit(o.name||o.nis,15,106,177,28,32,15,2,true,dark);
+ fit('Posisi Akademik ke-'+position,15,137,177,12,23,15,1,true,dark);
+ fit(['Kelas '+(o.kelas||'-'),period||semester,id.year||o.schoolYear].filter(Boolean).join(' | '),15,152,177,13,13,9,2);
+ fit([id.city,docDate(o.documentDate||o.publishedDate)].filter(Boolean).join(', '),15,169,177,6,10,8);
+ fit(id.job||'Wali Kelas',15,175,177,6,10,8);
+ if(id.mode==='draw')image(d,id.signature,15,181,75,10);
+ fit(id.teacher||o.teacher||'',15,192,177,7,13,9,1,true,dark);
+ fit([id.nip?'NIP '+id.nip:'',o.status==='published'?'':'DRAF - BELUM TERBIT'].filter(Boolean).join(' | '),15,200,177,5,9,8);
+ fit(edition+' EDITION',251,12,76,10,14,9,1,true,metal,true);
+ const portrait=position===1?58:position<=3?52:46;
+ if(o.photo){const x=251-portrait/2,y=29;d.setFillColor(metal);d.roundedRect(x-1,y-1,portrait+2,portrait+2,4,4,'F');d.setFillColor('#FFFFFF');d.roundedRect(x,y,portrait,portrait,3,3,'F');image(d,o.photo,x+2,y+2,portrait-4,portrait-4);}
+ else{d.setDrawColor(metal);d.setLineWidth(.6);d.circle(251,57,24,'S');fit('ACADEMIC',251,47,44,8,13,9,1,true,metal,true);fit('AWARD',251,57,44,8,13,9,1,true,metal,true);}
+ fit('POSISI AKADEMIK',251,96,76,9,13,9,1,true,metal,true);
+ fit(String(position).padStart(2,'0'),251,108,76,43,92,45,1,true,'#FFFFFF',true);
+ d.setDrawColor(metal);d.setLineWidth(.5);d.line(222,157,280,157);
+ fit('RATA-RATA NILAI',251,164,76,8,12,9,1,true,metal,true);
+ fit(fmt(o.value),251,176,76,21,36,20,1,true,'#FFFFFF',true);
+ if(o.preview)return d.output('blob');d.save('Sertifikat-'+o.nis+'.pdf');return;
+}
 d.setFillColor('#F4F2ED');d.rect(0,0,297,210,'F');block(7,7,283,29,ink);image(d,id.logo,12,11,20,20);const hx=id.logo?37:14;
 fit(id.school||o.school||'PAKKOM STUDENT ANALYTICS',hx,10,283-hx,9,17,10,1,true,'#ADC8F5');fit('STUDENT ACHIEVEMENT AWARDS',hx,21,283-hx,12,22,14,1,true,'#FFFFFF');
 block(7,40,181,115,main);block(192,40,98,66,metric);block(192,110,98,45,accent);block(7,159,166,44,'#FFFFFF');block(177,159,113,44,'#FFFFFF');

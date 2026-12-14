@@ -25,7 +25,8 @@ function today(){return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Jakarta"
 function studentEmail(nis){return `${String(nis).trim()}@${STUDENT_DOMAIN}`}
 function isAdmin(){return profile?.role==="admin"}
 function isStudent(){return profile?.role==="student"}
-function rowAvg(r){const vals=Object.values(r?.scores||{}).map(Number).filter(Number.isFinite);return vals.length?vals.reduce((a,b)=>a+b,0)/vals.length:null}
+function validScore(v){return (typeof v==='number'||(typeof v==='string'&&v.trim()!==''))&&Number.isFinite(Number(v))}
+function rowAvg(r){const vals=Object.values(r?.scores||{}).filter(validScore).map(Number);return vals.length?vals.reduce((a,b)=>a+b,0)/vals.length:null}
 function semesterRank(v){const m=String(v??"").match(/\d+/);return m?Number(m[0]):0}
 function latestRecord(rows){return [...rows].sort((a,b)=>semesterRank(a.semester)-semesterRank(b.semester)).at(-1)||null}
 function unique(arr){return [...new Set(arr.filter(Boolean))]}
@@ -278,8 +279,8 @@ let attentionIssues=[];
 let showAllAttention=false;
 
 function dateDaysAgo(days){
-  const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-days);
-  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+  const d=new Date(today()+"T00:00:00Z");d.setUTCDate(d.getUTCDate()-days);
+  return d.toISOString().slice(0,10);
 }
 
 function renderAttentionList(){
@@ -306,7 +307,7 @@ function renderAttentionList(){
     if(Number.isFinite(latestAvg)&&Number.isFinite(prevAvg)&&latestAvg<=prevAvg-5)reasons.push({kind:"academic",text:`Rata-rata turun ${fmt(prevAvg-latestAvg)} poin`,weight:1});
 
     if(last&&prev){
-      const drops=Object.keys(last.scores||{}).filter(k=>Number.isFinite(Number(last.scores[k]))&&Number.isFinite(Number(prev.scores?.[k]))&&Number(prev.scores[k])-Number(last.scores[k])>=10);
+      const drops=Object.keys(last.scores||{}).filter(k=>validScore(last.scores[k])&&validScore(prev.scores?.[k])&&Number(prev.scores[k])-Number(last.scores[k])>=10);
       if(drops.length)reasons.push({kind:"academic",text:`${drops.length} mapel turun ≥10 poin`,weight:1});
     }
 
@@ -403,40 +404,227 @@ async function parseWorkbook(file){
 }
 function keyMap(row){const m={};Object.keys(row).forEach(k=>m[String(k).trim().toLowerCase()]=row[k]);return m}
 function normalizeScoreKey(k){return String(k).trim().toLowerCase().replace(/[^a-z0-9]+/g,"_").replace(/^_|_$/g,"")}
+let academicImportPlan=null,academicPreviewGeneration=0,academicImportBusy=false;
+async function previewAcademicImport(){
+  const generation=++academicPreviewGeneration;
+  academicImportPlan=null;$("saveGradeImportBtn").disabled=true;
+  if(!isAdmin()||!gradeImportRows.length)return;
+  const rows=gradeImportRows, mode=$("gradeImportMode").value;
+  if(rows.some(r=>!r.valid))throw Error("Perbaiki semua baris tidak valid.");
+  const seen=new Set(),plan=[],details=[];let same=0,changed=0,added=0,removed=0;
+  const [pub,drafts]=await Promise.all([db.collection("records").get({source:"server"}),db.collection("academicDrafts").get({source:"server"})]);
+  const published=pub.docs.map(d=>({id:d.id,...d.data()})),pending=new Map(drafts.docs.map(d=>[d.id,d.data()]));
+  for(const r of rows){
+    const id=slug(r.nis)+"_"+slug(r.semester);
+    if(seen.has(id))throw Error("NIS/semester duplikat: "+r.nis);
+    seen.add(id);
+    const matches=published.filter(x=>String(x.nis)===r.nis&&String(x.semester)===r.semester);
+    if(matches.length>1||matches.some(x=>x.id!==id||x.kelas!==r.kelas))throw Error("Identitas data lama perlu diperiksa: "+r.nis);
+    const base=pending.get(id)||matches[0];
+    if(base&&base.kelas!==r.kelas)throw Error("Kelas draft berbeda: "+r.nis);
+    const diff=PakKomAcademic.compare(base?.deleted?{}:base?.scores,r.scores,mode==="semester"?"replace":mode);
+    for(const c of diff.changes){if(c.type==="same"){same++;continue;}if(c.type==="changed")changed++;if(c.type==="added")added++;if(c.type==="removed")removed++;details.push(r.nis+" · "+c.key+" : "+(c.old??"—")+" → "+(c.value??"—"));}
+    if(diff.dirty||base?.deleted)plan.push({id,nis:r.nis,nama:r.nama,kelas:r.kelas,semester:r.semester,scores:diff.scores});
+  }
+  if(mode==="semester"){
+    const cls=rows[0].kelas,sem=rows[0].semester;
+    if(rows.some(r=>r.kelas!==cls||r.semester!==sem))throw Error("Replace Semester membutuhkan satu kelas dan satu semester.");
+    const all=new Map(published.map(r=>[r.id,r]));
+    for(const [id,row] of pending)all.set(id,{...row,id});
+    for(const [id,row] of all){
+      if(row.kelas!==cls||String(row.semester)!==sem||seen.has(id)||row.deleted)continue;
+      plan.push({id,nis:row.nis,nama:row.nama,kelas:cls,semester:sem,scores:{},deleted:true});
+      removed+=Object.keys(row.scores||{}).length;
+      details.push(row.nis+" · seluruh baris dihapus dari draft");
+    }
+  }
+  if(generation!==academicPreviewGeneration)return;
+  academicImportPlan={rows:plan,expected:new Map(drafts.docs.map(d=>[d.id,academicSnapshotKey(d)])),published:new Map(pub.docs.map(d=>[d.id,academicSnapshotKey(d)]))};
+  $("gradePreview").textContent=same+" sama · "+changed+" berbeda · "+added+" baru · "+removed+" dihapus dari draft\n"+details.join("\n");
+  $("saveGradeImportBtn").disabled=!plan.length;
+}
+$("downloadGradeTemplateBtn").onclick=async()=>{
+ if(!isAdmin())return;
+ const uid=currentUser.uid,btn=$("downloadGradeTemplateBtn");btn.disabled=true;
+ try{
+ const semester=$("gradeTemplateSemester").value;
+ const roster=activeRoster().filter(x=>x.nis&&x.name&&x.kelas);
+ if(!roster.length)throw Error("Daftar siswa belum tersedia.");
+ const keys=scoreKeys(records);
+ if(!keys.length)throw Error("Belum ada mata pelajaran pada data nilai.");
+ await ensureExcel();
+ if(!isAdmin()||currentUser.uid!==uid)return;
+ const data=[["NIS","Nama","Kelas","Semester",...keys],...roster.map(x=>[String(x.nis),x.name,x.kelas,semester,...keys.map(()=>null)])];
+ const sheet=XLSX.utils.aoa_to_sheet(data);sheet["!cols"]=[{wch:18},{wch:36},{wch:12},{wch:12},...keys.map(k=>({wch:Math.max(15,k.length+2)}))];
+ const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,sheet,"Nilai");XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([["Petunjuk"],["Isi nilai 0–100. Kosongkan nilai yang belum tersedia."],["Gunakan Update & Merge untuk mempertahankan nilai lama."],["Hapus baris siswa yang tidak ingin diimpor. Jangan ubah NIS."]]),"Petunjuk");
+ XLSX.writeFile(wb,"Template_Nilai_Semester_"+semester+".xlsx");
+ }catch(e){msg("gradeImportMessage",e.message,"error")}finally{btn.disabled=false}
+};
 $("gradeFile").addEventListener("change",async()=>{
-  gradeImportRows=[];const f=$("gradeFile").files[0];if(!f)return;
+  const generation=++academicPreviewGeneration;gradeImportRows=[];academicImportPlan=null;$("saveGradeImportBtn").disabled=true;
+  const f=$("gradeFile").files[0];if(!f)return;
   try{
     const arr=await parseWorkbook(f);
+    if(generation!==academicPreviewGeneration)return;
     gradeImportRows=arr.map(row=>{
-      const m=keyMap(row);const nis=String(m.nis||m.nisn||"").trim(),nama=String(m.nama||m.name||"").trim(),kelas=String(m.kelas||m.class||"").trim(),semester=String(m.semester||m.sem||"").trim();
-      const scores={};Object.keys(row).forEach(k=>{const lk=String(k).trim().toLowerCase();if(["nis","nisn","nama","name","kelas","class","semester","sem"].includes(lk))return;const n=Number(row[k]);if(Number.isFinite(n))scores[normalizeScoreKey(k)]=n});
-      return {nis,nama,kelas,semester,scores,valid:!!(nis&&nama&&kelas&&semester&&Object.keys(scores).length)}
+      const m=keyMap(row),nis=String(m.nis||m.nisn||"").trim(),nama=String(m.nama||m.name||"").trim(),kelas=String(m.kelas||m.class||"").trim(),semester=String(m.semester||m.sem||"").trim();
+      const scores={};let invalid=false;
+      for(const k of Object.keys(row)){
+        if(["nis","nisn","nama","name","kelas","class","semester","sem"].includes(k.trim().toLowerCase()))continue;
+        const v=row[k];if(v===null||String(v).trim()==="")continue;
+        const key=normalizeScoreKey(k),n=Number(v);
+        if(!key||Object.hasOwn(scores,key)||!validScore(v)||n<0||n>100){invalid=true;continue;}
+        scores[key]=n;
+      }
+      return {nis,nama,kelas,semester,scores,valid:!invalid&&!!(nis&&nama&&kelas&&semester&&Object.keys(scores).length)};
     });
-    const valid=gradeImportRows.filter(x=>x.valid).length;
-    $("gradePreview").textContent=`${arr.length} baris dibaca · ${valid} valid`;
-    $("saveGradeImportBtn").disabled=!valid;
-  }catch(e){msg("gradeImportMessage","Gagal membaca file: "+e.message,"error")}
+    await previewAcademicImport();
+  }catch(e){msg("gradeImportMessage",e.message,"error")}
 });
+$("gradeImportMode").addEventListener("change",()=>previewAcademicImport().catch(e=>msg("gradeImportMessage",e.message,"error")));
 $("saveGradeImportBtn").addEventListener("click",async()=>{
-  const rows=gradeImportRows.filter(x=>x.valid);if(!rows.length)return;
-  $("saveGradeImportBtn").disabled=true;msg("gradeImportMessage","Menyimpan…");
+  if(!isAdmin()||academicImportBusy||!academicImportPlan?.rows.length)return;
+  const snapshot=academicImportPlan,plan=snapshot.rows;
+  if(plan.length>499)return msg("gradeImportMessage","Maksimum 499 baris per impor.","error");
+  if(!confirm("Simpan "+plan.length+" perubahan sebagai draft? "+plan.filter(r=>r.deleted).length+" baris ditandai hapus. Nilai siswa tidak berubah."))return;
+  $("saveGradeImportBtn").disabled=true;
   try{
-    const latest=new Map();
-    rows.forEach(r=>latest.set(`${String(r.nis)}__${String(r.semester)}`,r));
-    let batch=db.batch(),count=0;
-    latest.forEach(r=>{
-      const id=`${slug(r.nis)}_${slug(r.semester)}`.slice(0,220);
-      batch.set(db.collection("records").doc(id),{nis:r.nis,nama:r.nama,kelas:r.kelas,semester:r.semester,scores:r.scores,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
-      count++;
-    });
-    await batch.commit();
-    await loadRoleData(["records"]);await rebuildSummaries();await syncRoster();renderAdminAcademic();renderAdminDashboard();
-    msg("gradeImportMessage",`${count} data berhasil disimpan.`,"success");
-  }catch(e){msg("gradeImportMessage","Gagal menyimpan: "+e.message,"error")}
-  finally{$("saveGradeImportBtn").disabled=false}
+    academicImportBusy=true;
+    await db.runTransaction(async tx=>{
+      const states=await Promise.all(plan.map(async row=>({row,draft:await tx.get(db.collection("academicDrafts").doc(row.id)),official:await tx.get(db.collection("records").doc(row.id))})));
+      for(const x of states){
+        if(academicSnapshotKey(x.draft)!==(snapshot.expected.get(x.row.id)??null)||academicSnapshotKey(x.official)!==(snapshot.published.get(x.row.id)??null))throw Error("Data berubah sejak preview. Muat ulang file.");
+      }
+      for(const {id,...row} of plan)tx.set(db.collection("academicDrafts").doc(id),{...row,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
+    });academicImportPlan=null;
+    msg("gradeImportMessage",plan.length+" draft tersimpan. Belum dipublikasikan.","success");
+  }catch(e){msg("gradeImportMessage",e.message,"error");academicImportPlan=null;$("saveGradeImportBtn").disabled=true}finally{academicImportBusy=false}
 });
 
-let editingGradeId=null;
+let academicPublishingBusy=false;
+async function refreshAcademicDrafts(){
+ if(!isAdmin())return;
+ const snap=await db.collection("academicDrafts").get({source:"server"});
+ const groups=new Map();
+ for(const d of snap.docs){const r=d.data(),key=JSON.stringify([r.kelas,r.semester]);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(d);}
+ $("academicDraftList").replaceChildren();
+ for(const [key,docs] of groups){
+   const [cls,sem]=JSON.parse(key),p=document.createElement("div");
+   p.className="academic-version-card";
+   const heading=document.createElement("strong");heading.textContent=cls+" · Semester "+sem;
+   const meta=document.createElement("p");meta.textContent="DRAFT · "+docs.length+" perubahan · "+docs.filter(d=>d.data().deleted).length+" penghapusan";
+   const actions=document.createElement("div");actions.className="academic-version-actions";p.append(heading,meta,actions);
+   const detail=document.createElement("details"),summary=document.createElement("summary");summary.textContent="Periksa daftar siswa";detail.append(summary);
+   for(const d of docs){const row=d.data(),line=document.createElement("p");line.textContent=row.nis+" · "+row.nama+" · "+(row.deleted?"Hapus nilai":Object.keys(row.scores||{}).length+" mata pelajaran");detail.append(line);}p.append(detail);
+   for(const [label,action] of [["Publish",()=>publishAcademicDrafts(docs,cls,sem)],["Batalkan draft",()=>discardAcademicDrafts(docs)]]){
+     const b=document.createElement("button");b.type="button";b.className=label==="Publish"?"btn primary compact":"btn ghost compact";b.textContent=label==="Publish"?"Publikasikan nilai":label;
+     b.onclick=async()=>{if(academicPublishingBusy)return;academicPublishingBusy=true;b.disabled=true;try{await action();await refreshAcademicDrafts()}catch(e){msg("gradeImportMessage",e.message,"error")}finally{academicPublishingBusy=false;b.disabled=false}};
+     actions.append(b);
+   }
+   $("academicDraftList").append(p);
+ }
+ if(!groups.size)$("academicDraftList").textContent="Belum ada draft.";
+}
+function academicSnapshotKey(snap){return snap.exists?JSON.stringify(snap.data()):null}
+async function discardAcademicDrafts(docs){
+ if(!isAdmin()||!confirm("Batalkan "+docs.length+" draft? Nilai resmi tidak berubah."))return;
+ if(docs.length>500)throw Error("Terlalu banyak draft.");
+ await db.runTransaction(async tx=>{
+   const fresh=await Promise.all(docs.map(d=>tx.get(d.ref)));
+   if(fresh.some((d,i)=>academicSnapshotKey(d)!==academicSnapshotKey(docs[i])))throw Error("Draft berubah. Muat ulang daftar.");
+   fresh.forEach(d=>tx.delete(d.ref));
+ });
+}
+async function publishAcademicDrafts(docs,cls,sem){
+ if(!isAdmin()||!confirm("Publikasikan "+docs.length+" perubahan untuk "+cls+" semester "+sem+"?"))return;
+ const guard=db.collection("academicControl").doc("publication");
+ const guardBefore=await guard.get({source:"server"});
+ const [recordSnap,summarySnap]=await Promise.all([db.collection("records").get({source:"server"}),db.collection("studentSummaries").get({source:"server"})]);
+ const before=new Map(recordSnap.docs.map(d=>[d.id,{id:d.id,...d.data()}])),after=new Map(before);
+ for(const d of docs){
+   const row=d.data(),old=before.get(d.id);
+   if(row.kelas!==cls||String(row.semester)!==String(sem)||old&&(old.kelas!==cls||String(old.semester)!==String(sem)||String(old.nis)!==String(row.nis)))throw Error("Identitas draft tidak cocok.");
+   if(row.deleted)after.delete(d.id);else{const {deleted,updatedAt,...data}=row;after.set(d.id,{...data,id:d.id});}
+ }
+ const summaries=buildAcademicSummaries([...after.values()]);
+ const oldSummaries=new Map(summarySnap.docs.map(d=>[d.id,d]));
+ const changes=[];
+ for(const [id,row] of summaries){const old=oldSummaries.get(id)?.data();if(!old||Object.keys(row).some(k=>row[k]!==old[k]))changes.push({id,row});}
+ for(const [id] of oldSummaries)if(!summaries.has(id))changes.push({id,row:null});
+ if(docs.length*3+changes.length+2>500)throw Error("Publikasi melebihi batas transaksi atomik. Tidak ada data diubah.");
+ const version=db.collection("academicVersions").doc();
+ await db.runTransaction(async tx=>{
+   const guardNow=await tx.get(guard);
+   if(academicSnapshotKey(guardNow)!==academicSnapshotKey(guardBefore))throw Error("Publikasi lain telah berlangsung. Muat ulang.");
+   const refs=[...recordSnap.docs.map(d=>d.ref),...summarySnap.docs.map(d=>d.ref),...docs.map(d=>d.ref),...docs.filter(d=>!before.has(d.id)).map(d=>db.collection("records").doc(d.id)),...changes.filter(c=>!oldSummaries.has(c.id)).map(c=>db.collection("studentSummaries").doc(c.id))];
+   const expected=[...recordSnap.docs,...summarySnap.docs,...docs];
+   const fresh=await Promise.all(refs.map(ref=>tx.get(ref)));
+   if(fresh.some((d,i)=>academicSnapshotKey(d)!==(i<expected.length?academicSnapshotKey(expected[i]):null)))throw Error("Data berubah. Muat ulang sebelum publikasi.");
+   const stamp=firebase.firestore.FieldValue.serverTimestamp();
+   for(const d of docs){
+     const ref=db.collection("records").doc(d.id),old=before.get(d.id),next=after.get(d.id);
+     tx.set(version.collection("rows").doc(d.id),{before:old||null,after:next||null});
+     if(next){const {id,...row}=next;tx.set(ref,{...row,updatedAt:stamp});}else tx.delete(ref);
+     tx.delete(d.ref);
+   }
+   for(const c of changes){const ref=db.collection("studentSummaries").doc(c.id);if(c.row)tx.set(ref,{...c.row,updatedAt:stamp});else tx.delete(ref);}
+   tx.set(version,{kelas:cls,semester:sem,count:docs.length,actor:currentUser.uid,publishedAt:stamp});
+   tx.set(guard,{version:version.id,updatedAt:stamp});
+ });
+ msg("gradeImportMessage","Nilai dan ringkasan berhasil dipublikasikan.","success");
+ await loadRoleData(["records"]);renderAdminAcademic();renderAdminDashboard();
+}
+function buildAcademicSummaries(rows){
+ const byNis=new Map(),out=new Map();
+ for(const r of rows){const n=String(r.nis);if(!byNis.has(n))byNis.set(n,[]);byNis.get(n).push(r);}
+ const classes=new Map();for(const [n,rs] of byNis)classes.set(n,latestRecord(rs)?.kelas);
+ for(const [nis,rs] of byNis){const cls=classes.get(nis);for(const r of rs){
+ const cohort=[...byNis].filter(([n])=>classes.get(n)===cls).map(([,list])=>list.find(x=>String(x.semester)===String(r.semester))).filter(Boolean);
+ const ranked=cohort.map(x=>({nis:String(x.nis),a:rowAvg(x)||0})).sort((a,b)=>b.a-a.a);
+ out.set(slug(nis)+"_"+slug(r.semester),{nis,nama:r.nama||"",kelas:cls,semester:r.semester,studentAverage:rowAvg(r),rank:ranked.findIndex(x=>x.nis===nis)+1||null,classSize:ranked.length,cohortMode:"current_class"});
+ }}
+ return out;
+}
+async function refreshAcademicHistory(){
+ if(!isAdmin())return;
+ const snap=await db.collection("academicVersions").orderBy("publishedAt","desc").limit(30).get({source:"server"});
+ const el=$("academicHistoryList");el.replaceChildren();
+ for(const d of snap.docs){
+   const v=d.data(),p=document.createElement("div"),b=document.createElement("button");
+   p.className="academic-version-card";p.textContent=v.kelas+" · Semester "+v.semester+" · "+v.count+" perubahan · "+(v.publishedAt?.toDate().toLocaleString("id-ID")||"");
+   b.type="button";b.className="btn ghost compact";b.textContent="Lihat perubahan";
+   b.onclick=async()=>{try{
+     const rows=await d.ref.collection("rows").get({source:"server"});
+     const lines=[];
+     for(const row of rows.docs){const {before,after}=row.data();const a=before?.scores||{},z=after?.scores||{};for(const k of new Set([...Object.keys(a),...Object.keys(z)])){if(a[k]!==z[k])lines.push((after?.nis||before?.nis||row.id)+" · "+k+" : "+(a[k]??"—")+" → "+(z[k]??"—"));}}
+     const pre=document.createElement("pre");pre.style.whiteSpace="pre-wrap";pre.textContent=lines.join("\n")||"Tidak ada perubahan nilai.";p.append(pre);b.disabled=true;
+   }catch(e){msg("gradeImportMessage",e.message,"error")}};
+   const rollback=document.createElement("button");rollback.type="button";rollback.className="btn ghost compact";rollback.textContent="Siapkan pemulihan";
+   rollback.onclick=async()=>{if(academicPublishingBusy)return;academicPublishingBusy=true;rollback.disabled=true;try{
+     if(!confirm("Siapkan draft pemulihan versi ini? Nilai resmi tidak langsung berubah."))return;
+     const rows=await d.ref.collection("rows").get({source:"server"});
+     if(rows.empty||rows.size>499)throw Error("Jumlah backup tidak didukung.");
+     await db.runTransaction(async tx=>{
+       const refs=rows.docs.map(row=>({row,official:db.collection("records").doc(row.id),draft:db.collection("academicDrafts").doc(row.id)}));
+       const states=await Promise.all(refs.map(async x=>({ ...x,current:await tx.get(x.official),pending:await tx.get(x.draft)})));
+       for(const x of states){
+         const {before,after}=x.row.data(),current=x.current.exists?x.current.data():null;
+         const canonical=r=>r?JSON.stringify([String(r.nis),r.nama,r.kelas,String(r.semester),Object.entries(r.scores||{}).sort(([a],[b])=>a.localeCompare(b))]):null;
+         if(x.pending.exists||canonical(current)!==canonical(after))throw Error("Nilai telah berubah atau memiliki draft: "+x.row.id);
+         const base=before||after;if(!base||base.kelas!==v.kelas||String(base.semester)!==String(v.semester))throw Error("Identitas backup tidak cocok.");
+         tx.set(x.draft,{nis:base.nis,nama:base.nama,kelas:base.kelas,semester:base.semester,scores:before?.scores||{},deleted:!before,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
+       }
+     });
+     msg("gradeImportMessage","Draft pemulihan siap diperiksa dan dipublikasikan.","success");await refreshAcademicDrafts();
+   }catch(e){msg("gradeImportMessage",e.message,"error")}finally{academicPublishingBusy=false;rollback.disabled=false}};
+   p.append(b,rollback);el.append(p);
+ }
+ if(snap.empty)el.textContent="Belum ada riwayat publikasi.";
+}
+$("refreshAcademicHistoryBtn").onclick=()=>refreshAcademicHistory().catch(e=>msg("gradeImportMessage",e.message,"error"));
+$("refreshAcademicDraftsBtn").onclick=()=>refreshAcademicDrafts().catch(e=>msg("gradeImportMessage",e.message,"error"));
+
+let editingGradeId=null,editingGradeBase=null,editingGradeDraftKey=null;
 
 $("academicTableBody").addEventListener("click",async e=>{
   const edit=e.target.closest("[data-grade-edit]");
@@ -444,11 +632,15 @@ $("academicTableBody").addEventListener("click",async e=>{
   if(edit){
     const r=records.find(x=>x.id===edit.dataset.gradeEdit);
     if(!r)return;
-    editingGradeId=r.id;
+    if(!isAdmin())return;
+    const draft=await db.collection("academicDrafts").doc(r.id).get({source:"server"}).catch(err=>{alert(err.message);return null});
+    if(!draft)return;
+    if(draft.exists&&draft.data().deleted)return alert("Baris ditandai hapus. Batalkan draft terlebih dahulu.");
+    editingGradeId=r.id;editingGradeBase=draft.exists?draft.data():r;editingGradeDraftKey=academicSnapshotKey(draft);
     $("gradeEditTitle").textContent=`Edit Nilai · ${r.nama||r.nis}`;
     $("gradeEditMeta").textContent=`NIS ${r.nis} · ${r.kelas} · Semester ${r.semester}`;
-    const keys=Object.keys(r.scores||{}).sort();
-    $("gradeEditFields").innerHTML=keys.map(k=>`<label>${esc(subjectLabel(k))}<input type="number" min="0" max="100" step="0.01" data-grade-key="${esc(k)}" value="${esc(r.scores[k])}"></label>`).join("")||'<div class="muted">Tidak ada nilai mapel.</div>';
+    const keys=Object.keys(editingGradeBase.scores||{}).sort();
+    $("gradeEditFields").innerHTML=keys.map(k=>`<label>${esc(subjectLabel(k))}<input type="number" min="0" max="100" step="0.01" data-grade-key="${esc(k)}" value="${esc(editingGradeBase.scores[k])}"></label>`).join("")||'<div class="muted">Tidak ada nilai mapel.</div>';
     $("gradeEditMessage").textContent="";
     $("gradeEditModal").classList.remove("hidden");
     return;
@@ -458,8 +650,10 @@ $("academicTableBody").addEventListener("click",async e=>{
     if(!r)return;
     if(!confirm(`Hapus nilai ${r.nama||r.nis} untuk Semester ${r.semester}?\\n\\nAkun siswa dan semester lainnya tidak akan dihapus.`))return;
     try{
-      await db.collection("records").doc(r.id).delete();
-      await loadRoleData(["records"]);await rebuildSummaries();renderAdminAcademic();renderAdminDashboard();
+      if(!isAdmin())return;
+      const ref=db.collection("academicDrafts").doc(r.id);
+      await db.runTransaction(async tx=>{const d=await tx.get(ref);const base=d.exists?d.data():r;tx.set(ref,{nis:base.nis,nama:base.nama,kelas:base.kelas,semester:base.semester,scores:{},deleted:true,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});});
+      alert("Penghapusan disimpan sebagai draft. Nilai resmi belum berubah.");
     }catch(err){alert("Gagal menghapus nilai: "+err.message)}
   }
 });
@@ -467,14 +661,18 @@ $("academicTableBody").addEventListener("click",async e=>{
 $("closeGradeEditBtn").addEventListener("click",()=>$("gradeEditModal").classList.add("hidden"));
 $("saveGradeEditBtn").addEventListener("click",async()=>{
   const r=records.find(x=>x.id===editingGradeId);if(!r)return;
-  const scores={...r.scores};
+  if(!isAdmin()||!editingGradeBase)return;
+  const scores={...editingGradeBase.scores};let invalid=false;
   $("gradeEditFields").querySelectorAll("[data-grade-key]").forEach(inp=>{
-    const n=Number(inp.value);if(Number.isFinite(n))scores[inp.dataset.gradeKey]=n;
+    const n=Number(inp.value);if(!inp.value.trim()||!Number.isFinite(n)||n<0||n>100){invalid=true;return;}scores[inp.dataset.gradeKey]=n;
   });
+  if(invalid)return msg("gradeEditMessage","Nilai wajib 0–100.","error");
+  if(!PakKomAcademic.compare(editingGradeBase.scores,scores).dirty)return msg("gradeEditMessage","Tidak ada perubahan.");
   $("saveGradeEditBtn").disabled=true;
   try{
-    await db.collection("records").doc(r.id).update({scores,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
-    await loadRoleData(["records"]);await rebuildSummaries();renderAdminAcademic();renderAdminDashboard();
+    const ref=db.collection("academicDrafts").doc(r.id),base=editingGradeBase;
+    await db.runTransaction(async tx=>{const d=await tx.get(ref);if(academicSnapshotKey(d)!==editingGradeDraftKey)throw Error("Draft berubah. Buka ulang editor.");tx.set(ref,{nis:base.nis,nama:base.nama,kelas:base.kelas,semester:base.semester,scores,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});});
+    alert("Revisi tersimpan sebagai draft. Nilai resmi belum berubah.");
     $("gradeEditModal").classList.add("hidden");
   }catch(err){msg("gradeEditMessage","Gagal menyimpan: "+err.message,"error")}
   finally{$("saveGradeEditBtn").disabled=false}
@@ -758,7 +956,8 @@ async function approveLeave(req){
         kelas:req.kelas||"",
         date:d,
         status:req.type,
-        note:req.note||"",
+        // Private reason remains in leaveRequests (admin and owner only).
+        note:"",
         source:"Pengajuan",
         leaveRequestId:req.id,
         updatedAt:firebase.firestore.FieldValue.serverTimestamp()
@@ -1253,14 +1452,17 @@ $("submitLeaveBtn").addEventListener("click",async()=>{
 
 const schoolDays=new Map();let liveStops=[],helperRows=[],calendarReady=false,calendarErrorText="";
 function stamp(r){return r.updatedAt?.toMillis?.()||Date.parse(r.updatedAt||'')||0}
-function stopLive(){liveStops.forEach(f=>f());liveStops=[];schoolDays.clear();helperRows=[];calendarReady=false;calendarErrorText=""}
+let liveDate='',liveGeneration=0,liveDayTimer=null;
+function stopLive(){liveGeneration++;clearInterval(liveDayTimer);liveDayTimer=null;liveDate='';liveStops.forEach(f=>f());liveStops=[];schoolDays.clear();helperRows=[];calendarReady=false;calendarErrorText=""}
 async function loadCalendar(){const uid=currentUser?.uid;calendarReady=false;calendarErrorText="";renderHolidays();try{const q=await db.collection('schoolDays').get({source:'server'});if(currentUser?.uid!==uid)return false;schoolDays.clear();q.forEach(d=>schoolDays.set(d.id,d.data()));calendarReady=true;}catch(e){if(currentUser?.uid!==uid)return false;calendarReady=false;calendarErrorText=(e.code||'Firebase')+': '+e.message;console.error('Calendar read',e);}renderHolidays();return calendarReady;}
 function renderHolidays(){try{if(typeof renderSmartCalendar==='function')renderSmartCalendar();}catch(e){console.error('Calendar rendering',e);const el=$('smartCalendar');if(el){el.textContent='Kesalahan tampilan kalender: '+e.message;const b=document.createElement('button');b.textContent='Coba lagi';b.onclick=renderHolidays;el.appendChild(b);}}}
 function renderAdminNotes(){const d=today(),rows=leaveRequests.filter(x=>leaveCovers(x,d)&&['Disetujui','Menunggu'].includes(x.status));$('adminNotesDate').textContent=dateID(d);$('adminNotesBody').innerHTML=rows.length?['Disetujui','Menunggu'].map(st=>{const rr=rows.filter(x=>x.status===st);return rr.length?`<h4>${st} (${rr.length})</h4>${rr.map(x=>`<div class="note-row"><b>${esc(x.name||x.nis)} — ${esc(x.type)}</b><small>${esc(x.note||'Tanpa keterangan')} · ${esc(dateID(x.startDate))}${x.endDate&&x.endDate!==x.startDate?' – '+esc(dateID(x.endDate)):''}</small></div>`).join('')}`:''}).join(''):'<p class="note-empty">Tidak ada pengajuan izin atau sakit hari ini.</p>';$('notesManage').classList.toggle('hidden',!rows.length);}
 function renderHelperNotes(){const el=$('helperDailyNotes');el.classList.toggle('hidden',!profile?.attendanceHelper);if(!profile?.attendanceHelper)return;const rr=finalAttendanceRows(helperRows).filter(x=>x.date===today()&&x.source==='Pengajuan'&&['Izin','Sakit'].includes(x.status));$('helperNotesBody').innerHTML=rr.map(x=>`<div class="note-row"><b>${esc(x.name||x.nis)}</b><span>${esc(x.status)} · Terkunci</span></div>`).join('')||'<p class="note-empty">Belum ada status izin/sakit yang disetujui.</p>';$('helperNotesDate').textContent=dateID();const state=helperDayState();$('helperDashboardOpen').disabled=!state.allowed;$('helperDashboardOpen').textContent=state.allowed?'Isi Kehadiran Kelas':state.reason;}
 $('helperDashboardOpen').onclick=()=>{if(helperDayState().allowed)showPage('studentHelper')};
 $('notesManage').onclick=()=>{showPage('adminAttendance');openSub("requests")};
-function startLive(){const uid=currentUser.uid;for(const name of ['attendance','leaveRequests']){let firstServer=true;let q=db.collection(name);const scopedDate=name==='attendance'?today():null;if(scopedDate)q=q.where('date','==',scopedDate);if(!isAdmin())q=q.where('nis','==',String(profile.nis));liveStops.push(q.onSnapshot({includeMetadataChanges:true},snap=>{if(currentUser?.uid!==uid)return;const previous=name==='attendance'?attendance:leaveRequests;if(snap.metadata.fromCache)return;const changes=snap.docChanges();const map=new Map(previous.map(x=>[x.id,x]));let changed=false;if(!snap.metadata.fromCache){const ids=new Set(snap.docs.map(d=>d.id));for(const id of map.keys())if(!ids.has(id)&&(!scopedDate||map.get(id)?.date===scopedDate)){map.delete(id);changed=true;}}const incoming=firstServer?snap.docs.map(doc=>({type:"modified",doc})):changes;firstServer=false;for(const c of incoming){const id=c.doc.id;if(c.type==='removed'){changed=map.delete(id)||changed;continue;}const row={id,...c.doc.data()};const old=map.get(id);if(!old||JSON.stringify(old)!==JSON.stringify(row)){map.set(id,row);changed=true;}}if(!changed)return;const rows=[...map.values()];if(name==='attendance'){attendance=rows;if(!isAdmin()){const cached=readOwnAttendanceCache(uid,String(profile.nis));if(cached)writeOwnAttendanceCache(uid,String(profile.nis),rows,cached.at)}}else leaveRequests=rows;scheduleLiveRender();},e=>console.error('Sinkronisasi',e)))}if(profile.attendanceHelper===true&&!isAdmin()){const cls=String(profile.attendanceHelperClass||profile.kelas||'');if(cls)liveStops.push(db.collection('attendance').where('kelas','==',cls).where('date','==',today()).onSnapshot(q=>{if(currentUser?.uid!==uid)return;helperRows=q.docs.map(d=>({id:d.id,...d.data()}));renderHelperNotes();if(!$('studentHelperPage').classList.contains('hidden')){for(const row of $('helperAttendanceList').querySelectorAll('.att-row')){const r=attendanceLookup(row.dataset.nis,today(),helperRows);if(r&&['Pengajuan','Manual'].includes(r.source)){row.dataset.locked='1';row.dataset.status=r.status;row.querySelector('.status-pill').textContent=r.status+' · Terkunci';row.querySelector('input')?.remove();row.classList.add('approved-lock')}}}},e=>{$('helperNotesBody').textContent='Gagal memuat catatan kelas: '+e.message}));}if(!isAdmin())liveStops.push(db.collection('schoolDays').onSnapshot({includeMetadataChanges:true},q=>{if(currentUser?.uid!==uid||q.metadata.fromCache||q.metadata.hasPendingWrites)return;calendarErrorText='';schoolDays.clear();q.forEach(d=>schoolDays.set(d.id,d.data()));calendarReady=true;renderHolidays();if(isAdmin()&&!$("adminDashboardPage").classList.contains("hidden"))renderTodayAttendanceSummary(attendanceForDate(today()));if(isStudent()){renderHelperNotes();if(!$("studentAttendancePage").classList.contains("hidden"))renderStudentAttendance()}},e=>{if(currentUser?.uid!==uid)return;calendarReady=false;calendarErrorText=(e.code||'Firebase')+': '+e.message;renderHolidays();console.error(e)}))}
+function refreshLiveDay(){if(!currentUser||!profile||!liveDate||liveDate===today())return;startLive();helperRows=[];scheduleLiveRender();if(profile.attendanceHelper===true&&!isAdmin()){renderHelperNotes();if(!$('studentHelperPage').classList.contains('hidden'))renderHelperAttendance();}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshLiveDay()});
+function startLive(){liveStops.forEach(f=>f());liveStops=[];clearInterval(liveDayTimer);const generation=++liveGeneration;liveDate=today();liveDayTimer=setInterval(refreshLiveDay,60000);const uid=currentUser.uid;for(const name of ['attendance','leaveRequests']){let firstServer=true;let q=db.collection(name);const scopedDate=name==='attendance'?liveDate:null;if(scopedDate)q=q.where('date','==',scopedDate);if(!isAdmin())q=q.where('nis','==',String(profile.nis));liveStops.push(q.onSnapshot({includeMetadataChanges:true},snap=>{if(generation!==liveGeneration||currentUser?.uid!==uid)return;const previous=name==='attendance'?attendance:leaveRequests;if(snap.metadata.fromCache)return;const changes=snap.docChanges();const map=new Map(previous.map(x=>[x.id,x]));let changed=false;if(!snap.metadata.fromCache){const ids=new Set(snap.docs.map(d=>d.id));for(const id of map.keys())if(!ids.has(id)&&(!scopedDate||map.get(id)?.date===scopedDate)){map.delete(id);changed=true;}}const incoming=firstServer?snap.docs.map(doc=>({type:"modified",doc})):changes;firstServer=false;for(const c of incoming){const id=c.doc.id;if(c.type==='removed'){changed=map.delete(id)||changed;continue;}const row={id,...c.doc.data()};const old=map.get(id);if(!old||JSON.stringify(old)!==JSON.stringify(row)){map.set(id,row);changed=true;}}if(!changed)return;const rows=[...map.values()];if(name==='attendance'){attendance=rows;if(!isAdmin()){const cached=readOwnAttendanceCache(uid,String(profile.nis));if(cached)writeOwnAttendanceCache(uid,String(profile.nis),rows,cached.at)}}else leaveRequests=rows;scheduleLiveRender();},e=>console.error('Sinkronisasi',e)))}if(profile.attendanceHelper===true&&!isAdmin()){const cls=String(profile.attendanceHelperClass||profile.kelas||'');if(cls)liveStops.push(db.collection('attendance').where('kelas','==',cls).where('date','==',liveDate).onSnapshot(q=>{if(generation!==liveGeneration||currentUser?.uid!==uid)return;helperRows=q.docs.map(d=>({id:d.id,...d.data()}));renderHelperNotes();if(!$('studentHelperPage').classList.contains('hidden')){for(const row of $('helperAttendanceList').querySelectorAll('.att-row')){const r=attendanceLookup(row.dataset.nis,today(),helperRows);if(r&&['Pengajuan','Manual'].includes(r.source)){row.dataset.locked='1';row.dataset.status=r.status;row.querySelector('.status-pill').textContent=r.status+' · Terkunci';row.querySelector('input')?.remove();row.classList.add('approved-lock')}}}},e=>{$('helperNotesBody').textContent='Gagal memuat catatan kelas: '+e.message}));}if(!isAdmin())liveStops.push(db.collection('schoolDays').onSnapshot({includeMetadataChanges:true},q=>{if(generation!==liveGeneration||currentUser?.uid!==uid||q.metadata.fromCache||q.metadata.hasPendingWrites)return;calendarErrorText='';schoolDays.clear();q.forEach(d=>schoolDays.set(d.id,d.data()));calendarReady=true;renderHolidays();if(isAdmin()&&!$("adminDashboardPage").classList.contains("hidden"))renderTodayAttendanceSummary(attendanceForDate(today()));if(isStudent()){renderHelperNotes();if(!$("studentAttendancePage").classList.contains("hidden"))renderStudentAttendance()}},e=>{if(generation!==liveGeneration||currentUser?.uid!==uid)return;calendarReady=false;calendarErrorText=(e.code||'Firebase')+': '+e.message;renderHolidays();console.error(e)}))}
 function renderRoster(){const q=$('rosterSearch').value.toLowerCase();$('rosterList').innerHTML=activeRoster().filter(x=>`${x.name} ${x.nis}`.toLowerCase().includes(q)).map(x=>`<button class="roster-row" data-roster="${esc(x.nis)}"><span>${esc(x.name)}</span><small>${esc(x.kelas)} · ${esc(x.nis)}</small></button>`).join('')||'Tidak ada siswa.';}
 $('rosterSearch').oninput=renderRoster;
 $('rosterList').onclick=e=>{const b=e.target.closest('[data-roster]');if(!b)return;$('v23StudentSelect').value=b.dataset.roster;$('v23OpenProfile').click();};
@@ -1296,9 +1498,9 @@ $('v23Refresh').onclick=async()=>{const b=$('v23Refresh');if(b.disabled)return;b
 
 $('v23Export').onclick=async()=>{if(!isAdmin())return;const uid=currentUser.uid;try{await ensureExcel()}catch(e){alert(e.message);return}if(currentUser?.uid!==uid||!isAdmin())return;const p=recapPeriod();if(!p.valid)return alert('Periode tidak valid.');const data=activeRoster().map(x=>{const a=attendanceStats(attendance.filter(r=>String(r.nis)===String(x.nis)&&(p.mode==='custom'?r.date>=p.start&&r.date<=p.end:r.date.startsWith(p.month))));return {NIS:String(x.nis),Nama:x.name,Hadir:a.hadir,Sakit:a.sakit,Izin:a.izin,Alpa:a.alpa,'Hari tercatat':a.total,'Persentase hadir':a.percentage}});const w=XLSX.utils.book_new();XLSX.utils.book_append_sheet(w,XLSX.utils.json_to_sheet(data),'Rekap');XLSX.writeFile(w,`Rekap-${p.month||p.start+'-'+p.end}.xlsx`)};
 
-async function loadDocuments(){const uid=currentUser?.uid,nis=String(profile?.nis||''),el=$('studentDocsBody');card=$('publishedReportCard'),status=$('studentDocsStatus');card.classList.add('hidden');el.replaceChildren();status.textContent='Memuat dokumen…';try{const q=await db.collection('publishedReports').where('nis','==',nis).where('status','==','published').get({source:'server'});if(currentUser?.uid!==uid)return;el.replaceChildren();status.textContent='';if(q.empty)return;card.classList.remove('hidden');const b=document.createElement('button');b.className='btn primary';b.textContent='Unduh laporan PDF';el.append(b);b.onclick=async()=>{try{const snap=await db.collection('publishedReports').where('nis','==',nis).where('status','==','published').get({source:'server'});if(currentUser?.uid!==uid)return;if(snap.empty){card.classList.add('hidden');el.replaceChildren();throw Error('Laporan tidak tersedia');}await PakKomPDF.report({...snap.docs[0].data(),label:subjectLabel});}catch(e){alert(e.message)}};}catch(e){if(currentUser?.uid===uid)status.textContent='Gagal memuat dokumen: '+e.message;}}
+async function loadDocuments(){const uid=currentUser?.uid,nis=String(profile?.nis||''),el=$('studentDocsBody'),card=$('publishedReportCard'),status=$('studentDocsStatus');card.classList.add('hidden');el.replaceChildren();status.textContent='Memuat dokumen…';try{const q=await db.collection('publishedReports').where('nis','==',nis).where('status','==','published').get({source:'server'});if(currentUser?.uid!==uid)return;el.replaceChildren();status.textContent='';if(q.empty)return;card.classList.remove('hidden');const b=document.createElement('button');b.className='btn primary';b.textContent='Unduh laporan PDF';el.append(b);b.onclick=async()=>{try{const snap=await db.collection('publishedReports').where('nis','==',nis).where('status','==','published').get({source:'server'});if(currentUser?.uid!==uid)return;if(snap.empty){card.classList.add('hidden');el.replaceChildren();throw Error('Laporan tidak tersedia');}await PakKomPDF.report({...snap.docs[0].data(),label:subjectLabel});}catch(e){alert(e.message)}};}catch(e){if(currentUser?.uid===uid)status.textContent='Gagal memuat dokumen: '+e.message;}}
 $('publicationControl').onclick=async()=>{if(!isAdmin())return;const uid=currentUser.uid;try{const q=await db.collection('publishedReports').get();if(currentUser?.uid!==uid)return;dialog('<h3>Publikasi laporan</h3>'+ (q.docs.map((d,i)=>'<p>'+esc(d.data().person?.name||d.id)+' · '+esc(d.data().status)+' <button class="btn ghost" data-pub="'+i+'">'+(d.data().status==='published'?'Tarik':'Publikasikan ulang')+'</button></p>').join('')||'<p>Belum ada laporan. Buka profil siswa untuk menerbitkan.</p>'));$('v23Detail').querySelectorAll('[data-pub]').forEach(b=>b.onclick=async()=>{if(currentUser?.uid!==uid||!isAdmin())return;const d=q.docs[+b.dataset.pub];try{await d.ref.update({status:d.data().status==='published'?'withdrawn':'published'});$('v23Dialog').close();$('publicationControl').click()}catch(e){alert(e.message)}})}catch(e){alert(e.message)}};
-const awardsUI=window.installPakKomAwards({$,esc,semesterRank,subjectLabel,today,isAdmin,activeRoster,finalAttendanceRows,getStudentAwards,state:()=>({profile,currentUser,db,records})});
+const awardsUI=window.installPakKomAwards({$,esc,semesterRank,subjectLabel,today,isAdmin,activeRoster,finalAttendanceRows,getStudentAwards,state:()=>({profile,currentUser,db,records,users})});
 
 // Kalender sekolah: shared private application scope.
 const SC_TYPES={active:'Masuk sekolah',holiday:'Libur',leave:'Cuti bersama'};
