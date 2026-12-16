@@ -1,7 +1,7 @@
 name: Firebase stable static regression
 on:
   push:
-    branches: [v23.11-firebase-stable, v23.12-academic-publishing]
+    branches: [v23.11-firebase-stable, v23.12-academic-publishing, v23.12.3-admin-photo]
   pull_request:
     branches: [main]
 permissions:
