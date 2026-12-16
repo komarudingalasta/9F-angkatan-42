@@ -1466,14 +1466,9 @@ function startLive(){liveStops.forEach(f=>f());liveStops=[];clearInterval(liveDa
 function renderRoster(){const q=$('rosterSearch').value.toLowerCase();$('rosterList').innerHTML=activeRoster().filter(x=>`${x.name} ${x.nis}`.toLowerCase().includes(q)).map(x=>`<button class="roster-row" data-roster="${esc(x.nis)}"><span>${esc(x.name)}</span><small>${esc(x.kelas)} · ${esc(x.nis)}</small></button>`).join('')||'Tidak ada siswa.';}
 $('rosterSearch').oninput=renderRoster;
 $('rosterList').onclick=e=>{const b=e.target.closest('[data-roster]');if(!b)return;$('v23StudentSelect').value=b.dataset.roster;$('v23OpenProfile').click();};
-$('myPhoto').onchange=async()=>{
- const input=$('myPhoto'),uid=currentUser?.uid,f=input.files[0],status=$('photoStatus');
- if(!f||!isStudent())return;
- input.value='';
- if(f.size>25*1024*1024){status.textContent='Foto maksimal 25 MB.';return;}
- input.disabled=true;status.textContent='Memproses foto...';
- let url,bitmap;
- try{
+async function encodeProfilePhoto(f){
+ if(f.size>25*1024*1024)throw Error('Foto maksimal 25 MB.');
+ let url,bitmap;try{
   let img;
   if(typeof createImageBitmap==='function'){try{bitmap=await createImageBitmap(f);img=bitmap}catch(e){}}
   if(!img){url=URL.createObjectURL(f);img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(Error('Format foto tidak dapat dibaca. Gunakan JPG atau PNG.'));i.src=url;});}
@@ -1485,12 +1480,37 @@ $('myPhoto').onchange=async()=>{
   const scale=Math.max(240/w,320/h);ctx.drawImage(img,(240-w*scale)/2,(320-h*scale)/2,w*scale,h*scale);
   let photo;for(const quality of [.75,.6,.45,.3]){photo=c.toDataURL('image/jpeg',quality);if(photo.length<=120000)break;}
   if(!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(photo)||photo.length>120000)throw Error('Foto gagal dikompresi. Pilih gambar lain.');
+
+ return photo;
+ }finally{if(url)URL.revokeObjectURL(url);bitmap?.close();}
+}
+async function bindAdminPhoto(nis){
+ const panel=$('adminPhotoPanel'),actor=currentUser?.uid;
+ const matches=users.filter(u=>u.role==='student'&&String(u.nis)===String(nis)&&u.uid);
+ if(matches.length!==1){panel.textContent='Akun siswa belum tersedia atau NIS tidak unik.';return;}
+ const ref=db.collection('studentPhotos').doc(matches[0].uid);
+ const status=$('adminPhotoStatus'),input=$('adminPhotoInput'),remove=$('adminPhotoRemove'),preview=$('adminPhotoPreview');
+ const active=()=>isAdmin()&&currentUser?.uid===actor&&panel.isConnected;
+ function show(photo){preview.replaceChildren();if(typeof photo==='string'&&photo.startsWith('data:image/jpeg;base64,')){const img=document.createElement('img');img.src=photo;img.alt='Foto siswa';img.style.cssText='width:90px;height:120px;object-fit:cover;border-radius:8px';preview.append(img);}else preview.textContent='Belum ada foto.';}
+ async function run(action){if(!active())return;input.disabled=remove.disabled=true;try{await action();}catch(e){if(active())status.textContent=e?.message||'Gagal memproses foto.';}finally{if(active())input.disabled=remove.disabled=false;}}
+ input.onchange=()=>{const f=input.files[0];input.value='';if(!f)return;run(async()=>{status.textContent='Memproses foto...';const photo=await encodeProfilePhoto(f);if(!active())return;await ref.set({photo});if(active()){show(photo);status.textContent='Foto tersimpan.';}});};
+ remove.onclick=()=>{if(!confirm('Hapus foto profil siswa ini?'))return;run(async()=>{await ref.delete();if(active()){show(null);status.textContent='Foto dihapus.';}});};
+ await run(async()=>{const snap=await ref.get({source:'server'});if(active())show(snap.data()?.photo);});
+}
+$('myPhoto').onchange=async()=>{
+ const input=$('myPhoto'),uid=currentUser?.uid,f=input.files[0],status=$('photoStatus');
+ if(!f||!isStudent())return;
+ input.value='';
+ if(f.size>25*1024*1024){status.textContent='Foto maksimal 25 MB.';return;}
+ input.disabled=true;status.textContent='Memproses foto...';
+ try{
+  const photo=await encodeProfilePhoto(f);
   if(currentUser?.uid!==uid||!isStudent())return;
   status.textContent='Menyimpan foto...';
   await db.collection('studentPhotos').doc(uid).set({photo});
   if(currentUser?.uid===uid){studentPhoto=photo;renderAvatar();status.textContent='Foto tersimpan.';}
  }catch(e){if(currentUser?.uid===uid)status.textContent='Gagal menyimpan foto: '+(e?.code==='permission-denied'?'Akses penyimpanan ditolak. Hubungi wali kelas.':e?.message||'Gambar tidak dapat diproses. Coba JPG atau PNG.');}
- finally{if(url)URL.revokeObjectURL(url);bitmap?.close();input.disabled=false;}
+ finally{input.disabled=false;}
 };
 $('removePhoto').onclick=async()=>{if(!isStudent())return;try{const uid=currentUser.uid;await db.collection('studentPhotos').doc(uid).delete();if(currentUser?.uid===uid){studentPhoto=null;renderAvatar();$('photoStatus').textContent='Foto dihapus.';}}catch(e){$('photoStatus').textContent=e.message;}};
 function renderV23Admin(){renderRoster();const st=attendanceStats(attendanceForDate(today()));$('v23AdminNotice').textContent=`Hadir ${st.hadir} · Sakit ${st.sakit} · Izin ${st.izin} · Alpa ${st.alpa} · Belum tercatat ${Math.max(0,activeRoster().length-st.total)} · ${leaveRequests.filter(x=>x.status==='Menunggu').length} pengajuan menunggu`;const el=$('v23StudentSelect'),old=el.value;el.innerHTML=activeRoster().map(x=>`<option value="${esc(x.nis)}">${esc(x.name)}</option>`).join('');if([...el.options].some(x=>x.value===old))el.value=old}
@@ -1516,7 +1536,7 @@ async function printReport(nis){
 $('documentIdentityBtn').onclick=async()=>{if(!isAdmin())return;const uid=currentUser.uid;try{await PakKomIdentity.open({db,uid,dialog,$,esc,allowed:()=>isAdmin()&&currentUser?.uid===uid})}catch(e){alert(e.message)}};
 function dialog(html){$('v23Detail').innerHTML=html;$('v23Dialog').showModal()}
 $('v23Close').onclick=()=>$('v23Dialog').close();
-$('v23OpenProfile').onclick=async()=>{if(!isAdmin())return;const nis=$('v23StudentSelect').value;if(!nis)return;try{const q=await db.collection('coaching').where('nis','==',nis).get();dialog(report(nis)+`<button id="v23Print" class="btn ghost">Cetak / Simpan PDF</button><h3>Catatan privat wali kelas</h3>${q.docs.map(d=>`<p>${esc(d.data().date)} · ${esc(d.data().state)} — ${esc(d.data().note)}</p>`).join('')}<textarea id="v23Note" placeholder="Catatan pembinaan"></textarea><select id="v23State"><option>Perlu tindak lanjut</option><option>Dalam pemantauan</option><option>Selesai</option></select><button id="v23SaveNote" class="btn primary">Simpan catatan</button>`);$('v23Print').onclick=()=>printReport(nis);$('v23SaveNote').onclick=async()=>{const note=$('v23Note').value.trim();if(!note)return;try{await db.collection('coaching').add({nis,note,state:$('v23State').value,date:today(),actor:currentUser.uid});$('v23Dialog').close();$('v23OpenProfile').click()}catch(e){alert(e.message)}}}catch(e){alert(e.message)}};
+$('v23OpenProfile').onclick=async()=>{if(!isAdmin())return;const nis=$('v23StudentSelect').value;if(!nis)return;try{const q=await db.collection('coaching').where('nis','==',nis).get();dialog(report(nis)+`<section id="adminPhotoPanel"><h3>Kelola foto siswa</h3><div id="adminPhotoPreview"></div><label>Unggah / ganti foto<input id="adminPhotoInput" type="file" accept="image/*"></label><button id="adminPhotoRemove" type="button" class="btn ghost">Hapus foto</button><p id="adminPhotoStatus" role="status"></p></section><button id="v23Print" class="btn ghost">Cetak / Simpan PDF</button><h3>Catatan privat wali kelas</h3>${q.docs.map(d=>`<p>${esc(d.data().date)} · ${esc(d.data().state)} — ${esc(d.data().note)}</p>`).join('')}<textarea id="v23Note" placeholder="Catatan pembinaan"></textarea><select id="v23State"><option>Perlu tindak lanjut</option><option>Dalam pemantauan</option><option>Selesai</option></select><button id="v23SaveNote" class="btn primary">Simpan catatan</button>`);bindAdminPhoto(nis).catch(e=>console.warn('Foto siswa',e));$('v23Print').onclick=()=>printReport(nis);$('v23SaveNote').onclick=async()=>{const note=$('v23Note').value.trim();if(!note)return;try{await db.collection('coaching').add({nis,note,state:$('v23State').value,date:today(),actor:currentUser.uid});$('v23Dialog').close();$('v23OpenProfile').click()}catch(e){alert(e.message)}}}catch(e){alert(e.message)}};
 $('v23Audit').onclick=async()=>{if(!isAdmin())return;try{const q=await db.collection('auditLog').orderBy('at','desc').limit(100).get();dialog('<h3>100 koreksi terbaru</h3>'+q.docs.map(d=>{const x=d.data();return `<p>${esc(x.date)} · ${esc(x.nis)} · ${esc(x.before)} → ${esc(x.after)} · ${esc(x.actor)}</p>`}).join(''))}catch(e){alert(e.message)}};
 $('v23Integrity').onclick=()=>{const seen=new Set(),dup=[],bad=[];for(const x of attendance){const k=x.nis+'|'+x.date;if(seen.has(k))dup.push(k);seen.add(k);if(!x.nis||!/^\d{4}-\d{2}-\d{2}$/.test(x.date)||!normalizeStatus(x.status))bad.push(x.id)}$('v23IntegrityResult').textContent=`Duplikat: ${dup.length}; data tidak valid: ${bad.length}. ${dup.slice(0,10).join(', ')}. Tidak ada data dihapus.`};
 $('v23Refresh').onclick=async()=>{const b=$('v23Refresh');if(b.disabled)return;b.disabled=true;try{await loadRoleData();const ok=await loadCalendar();pageCache.clear();renderAdminDashboard();renderRecap();alert(ok?'Sinkronisasi selesai.':'Data dimuat, kalender belum terverifikasi.');}catch(e){alert(e.code==='resource-exhausted'?'Kuota Firestore habis. Tunggu reset harian sebelum mencoba lagi.':e.message)}finally{b.disabled=false}};
