@@ -1466,7 +1466,32 @@ function startLive(){liveStops.forEach(f=>f());liveStops=[];clearInterval(liveDa
 function renderRoster(){const q=$('rosterSearch').value.toLowerCase();$('rosterList').innerHTML=activeRoster().filter(x=>`${x.name} ${x.nis}`.toLowerCase().includes(q)).map(x=>`<button class="roster-row" data-roster="${esc(x.nis)}"><span>${esc(x.name)}</span><small>${esc(x.kelas)} · ${esc(x.nis)}</small></button>`).join('')||'Tidak ada siswa.';}
 $('rosterSearch').oninput=renderRoster;
 $('rosterList').onclick=e=>{const b=e.target.closest('[data-roster]');if(!b)return;$('v23StudentSelect').value=b.dataset.roster;$('v23OpenProfile').click();};
-$('myPhoto').onchange=async()=>{const uid=currentUser?.uid,f=$('myPhoto').files[0];if(!f||!isStudent())return;if(f.size>8*1024*1024){$('photoStatus').textContent="Foto maksimal 8 MB.";return;}try{const img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=URL.createObjectURL(f);});const c=document.createElement('canvas');c.width=240;c.height=320;const scale=Math.max(240/img.width,320/img.height);c.getContext('2d').drawImage(img,(240-img.width*scale)/2,(320-img.height*scale)/2,img.width*scale,img.height*scale);URL.revokeObjectURL(img.src);const photo=c.toDataURL('image/jpeg',.65);if(photo.length>120000)throw Error('Foto terlalu besar');if(currentUser?.uid!==uid)return;await db.collection('studentPhotos').doc(uid).set({photo});if(currentUser?.uid===uid){studentPhoto=photo;renderAvatar();$('photoStatus').textContent='Foto tersimpan.';}}catch(e){$('photoStatus').textContent='Gagal menyimpan foto: '+e.message;}};
+$('myPhoto').onchange=async()=>{
+ const input=$('myPhoto'),uid=currentUser?.uid,f=input.files[0],status=$('photoStatus');
+ if(!f||!isStudent())return;
+ input.value='';
+ if(f.size>25*1024*1024){status.textContent='Foto maksimal 25 MB.';return;}
+ input.disabled=true;status.textContent='Memproses foto...';
+ let url,bitmap;
+ try{
+  let img;
+  if(typeof createImageBitmap==='function'){try{bitmap=await createImageBitmap(f);img=bitmap}catch(e){}}
+  if(!img){url=URL.createObjectURL(f);img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(Error('Format foto tidak dapat dibaca. Gunakan JPG atau PNG.'));i.src=url;});}
+  const w=img.naturalWidth||img.width,h=img.naturalHeight||img.height;
+  if(!w||!h)throw Error('Gambar tidak valid.');
+  const c=document.createElement('canvas');c.width=240;c.height=320;
+  const ctx=c.getContext('2d');if(!ctx)throw Error('Pemrosesan gambar tidak tersedia.');
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,240,320);
+  const scale=Math.max(240/w,320/h);ctx.drawImage(img,(240-w*scale)/2,(320-h*scale)/2,w*scale,h*scale);
+  let photo;for(const quality of [.75,.6,.45,.3]){photo=c.toDataURL('image/jpeg',quality);if(photo.length<=120000)break;}
+  if(!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(photo)||photo.length>120000)throw Error('Foto gagal dikompresi. Pilih gambar lain.');
+  if(currentUser?.uid!==uid||!isStudent())return;
+  status.textContent='Menyimpan foto...';
+  await db.collection('studentPhotos').doc(uid).set({photo});
+  if(currentUser?.uid===uid){studentPhoto=photo;renderAvatar();status.textContent='Foto tersimpan.';}
+ }catch(e){if(currentUser?.uid===uid)status.textContent='Gagal menyimpan foto: '+(e?.code==='permission-denied'?'Akses penyimpanan ditolak. Hubungi wali kelas.':e?.message||'Gambar tidak dapat diproses. Coba JPG atau PNG.');}
+ finally{if(url)URL.revokeObjectURL(url);bitmap?.close();input.disabled=false;}
+};
 $('removePhoto').onclick=async()=>{if(!isStudent())return;try{const uid=currentUser.uid;await db.collection('studentPhotos').doc(uid).delete();if(currentUser?.uid===uid){studentPhoto=null;renderAvatar();$('photoStatus').textContent='Foto dihapus.';}}catch(e){$('photoStatus').textContent=e.message;}};
 function renderV23Admin(){renderRoster();const st=attendanceStats(attendanceForDate(today()));$('v23AdminNotice').textContent=`Hadir ${st.hadir} · Sakit ${st.sakit} · Izin ${st.izin} · Alpa ${st.alpa} · Belum tercatat ${Math.max(0,activeRoster().length-st.total)} · ${leaveRequests.filter(x=>x.status==='Menunggu').length} pengajuan menunggu`;const el=$('v23StudentSelect'),old=el.value;el.innerHTML=activeRoster().map(x=>`<option value="${esc(x.nis)}">${esc(x.name)}</option>`).join('');if([...el.options].some(x=>x.value===old))el.value=old}
 function renderV23Student(){const st=attendanceStats(attendanceForNis(profile?.nis));$('v23StudentNotice').textContent=`Kehadiran ${st.percentage}% (${st.hadir}/${st.total} hari) · ${leaveRequests.filter(x=>x.status==='Disetujui').length} pengajuan disetujui · ${leaveRequests.filter(x=>x.status==='Menunggu').length} menunggu`}
