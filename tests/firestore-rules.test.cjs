@@ -145,3 +145,25 @@ test('certificate portrait remains private until publication and only owner can 
  await assertFails(setDoc(doc(s,'awards/test'),{...award,status:'published'}));
  }finally{await env.cleanup()}
 });
+
+test('admin manages student photos without allowing cross-student writes',async()=>{
+ const env=await initializeTestEnvironment({projectId:'demo-pakkom-stable',firestore:{rules:fs.readFileSync('firestore.rules','utf8')}});
+ try{
+ await env.clearFirestore();
+ await env.withSecurityRulesDisabled(async c=>{const db=c.firestore();await Promise.all([setDoc(doc(db,'users/a'),{role:'admin'}),setDoc(doc(db,'users/s'),{role:'student',nis:'100'}),setDoc(doc(db,'users/t'),{role:'student',nis:'200'})]);});
+ const a=env.authenticatedContext('a').firestore(),s=env.authenticatedContext('s').firestore(),t=env.authenticatedContext('t').firestore();
+ const photo={photo:'data:image/jpeg;base64,AAAA'};
+ await assertSucceeds(setDoc(doc(a,'studentPhotos/s'),photo));
+ await assertSucceeds(getDoc(doc(s,'studentPhotos/s')));
+ await assertFails(getDoc(doc(t,'studentPhotos/s')));
+ await assertFails(setDoc(doc(t,'studentPhotos/s'),photo));
+ await assertSucceeds(setDoc(doc(s,'studentPhotos/s'),photo));
+ await assertSucceeds(setDoc(doc(a,'studentPhotos/s'),{photo:'data:image/jpeg;base64,BBBB'}));
+ await assertFails(setDoc(doc(a,'studentPhotos/a'),photo));
+ await assertFails(setDoc(doc(a,'studentPhotos/missing'),photo));
+ await assertFails(setDoc(doc(a,'studentPhotos/s'),{photo:'invalid'}));
+ const {deleteDoc}=require('firebase/firestore');
+ await assertFails(deleteDoc(doc(t,'studentPhotos/s')));
+ await assertSucceeds(deleteDoc(doc(a,'studentPhotos/s')));
+ }finally{await env.cleanup()}
+});

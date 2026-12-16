@@ -147,12 +147,14 @@ service cloud.firestore {
     match /auditLog/{id} { allow read: if isAdmin(); allow create: if isAdmin() && request.resource.data.actor == request.auth.uid; allow update, delete: if false; }
     match /studentPhotos/{uid} {
       allow get: if isAdmin() || (isStudent() && request.auth.uid == uid);
-      allow create, update: if isStudent() && request.auth.uid == uid
+      allow create, update: if (isAdmin() || (isStudent() && request.auth.uid == uid))
+        && exists(/databases/$(database)/documents/users/$(uid))
+        && get(/databases/$(database)/documents/users/$(uid)).data.role == 'student'
         && request.resource.data.keys().hasOnly(['photo'])
         && request.resource.data.photo is string
         && request.resource.data.photo.size() <= 120000
         && request.resource.data.photo.matches('data:image/jpeg;base64,[A-Za-z0-9+/=]+');
-      allow delete: if isStudent() && request.auth.uid == uid;
+      allow delete: if isAdmin() || (isStudent() && request.auth.uid == uid);
     }
     match /publishedReports/{id} {
       allow read: if isAdmin() || (isStudent() && resource.data.nis == myNis() && resource.data.status == "published");
