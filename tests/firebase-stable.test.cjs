@@ -31,9 +31,9 @@ test('student document panel loads without undeclared variables',async()=>{
  assert.ok(end>start);
  const nodes={};
  const $=id=>nodes[id]??={classList:{add(){},remove(){}},replaceChildren(){},textContent:''};
- const query={where(){return this},async get(){return {empty:true}}};
- const context={$,currentUser:{uid:'s'},profile:{nis:'100'},db:{collection(){return query}}};
+ const query={where(){return this},async get(){return {empty:true,docs:[]}}};
+ const context={$,currentUser:{uid:'s'},profile:{nis:'100',role:'student'},isStudent:()=>true,db:{collection(){return query}}};
  const load=vm.runInNewContext('"use strict";'+app.slice(start,end)+';loadDocuments',context);
  await load();
- assert.equal(nodes.studentDocsStatus.textContent,'');
+ assert.equal(nodes.studentDocsStatus.textContent,'Belum ada laporan yang dipublikasikan wali kelas.');
 });
