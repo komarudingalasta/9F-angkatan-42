@@ -406,7 +406,7 @@ function renderAdminAcademic(){
 function fillSelect(id,vals,first){
   const el=$(id);if(!el)return;const old=el.value;
   el.innerHTML=`<option value="">${esc(first)}</option>`+vals.map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join("");
-  if(vals.includes(old))el.value=old;
+  if(vals.some(v=>String(v)===old))el.value=old;
 }
 function filteredAcademicRows(view){
  const cls=$("academicClassFilter").value,sem=$("academicSemesterFilter").value,q=$("academicSearch").value.trim().toLowerCase();
@@ -423,9 +423,9 @@ $("academicExportBtn").onclick=async()=>{
 function renderAcademicTable(){
   const cls=$("academicClassFilter").value,sem=$("academicSemesterFilter").value,q=$("academicSearch").value.trim().toLowerCase();
   const view=adminAcademicRows(),positions=buildAcademicSummaries(view);
-  const rows=view.filter(r=>(!cls||r.kelas===cls)&&(!sem||String(r.semester)===sem)&&(!q||`${r.nama} ${r.nis}`.toLowerCase().includes(q)))
+  const rows=filteredAcademicRows(view)
     .sort((a,b)=>(a.kelas||"").localeCompare(b.kelas||"")||(a.nama||"").localeCompare(b.nama||""));
-  $("academicTableBody").innerHTML=rows.map(r=>`<tr><td>${esc(r.nis)}</td><td>${esc(r.nama)}</td><td>${esc(r.kelas)}</td><td>${esc(r.semester)}</td><td>${fmt(rowAvg(r))}<small style="display:block">Posisi ${esc(positions.get(slug(r.nis)+"_"+slug(r.semester))?.rank??"—")} / ${esc(positions.get(slug(r.nis)+"_"+slug(r.semester))?.classSize??"—")}</small>${adminDraftRows.some(d=>d.id===r.id)?'<small style="display:block">DRAFT</small>':""}</td><td><div class="row-actions"><button class="btn ghost compact" type="button" data-grade-edit="${esc(r.id)}">Edit</button><button class="btn danger compact" type="button" data-grade-delete="${esc(r.id)}">Hapus</button></div></td></tr>`).join("")||'<tr><td colspan="6">Belum ada data.</td></tr>';
+  $("academicTableBody").innerHTML=rows.map(r=>`<tr><td>${esc(r.nis)}</td><td>${esc(r.nama)}</td><td>${esc(r.kelas)}</td><td>${esc(r.semester)}</td><td>${fmt(rowAvg(r))}<small style="display:block">Posisi ${esc(positions.get(slug(r.nis)+"_"+slug(r.semester))?.rank??"—")} / ${esc(positions.get(slug(r.nis)+"_"+slug(r.semester))?.classSize??"—")}</small>${(!adminDraftReady||adminDraftRows.some(d=>String(d.semester)===String(r.semester)))?'<small style="display:block">PREVIEW DRAFT</small>':""}</td><td><div class="row-actions"><button class="btn ghost compact" type="button" data-grade-edit="${esc(r.id)}">Edit</button><button class="btn danger compact" type="button" data-grade-delete="${esc(r.id)}">Hapus</button></div></td></tr>`).join("")||'<tr><td colspan="6">Belum ada data.</td></tr>';
 }
 ["academicClassFilter","academicSemesterFilter","academicSearch"].forEach(id=>$(id).addEventListener(id==="academicSearch"?"input":"change",renderAcademicTable));
 function renderSubjects(){
