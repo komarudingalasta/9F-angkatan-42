@@ -703,7 +703,8 @@ function buildAcademicSummaries(rows){
  for(const [nis,rs] of byNis){const cls=classes.get(nis);for(const r of rs){
  const cohort=[...byNis].filter(([n])=>classes.get(n)===cls).map(([,list])=>list.find(x=>String(x.semester)===String(r.semester))).filter(Boolean);
  const ranked=cohort.map(x=>({nis:String(x.nis),a:rowAvg(x)||0})).sort((a,b)=>b.a-a.a);
- out.set(slug(nis)+"_"+slug(r.semester),{nis,nama:r.nama||"",kelas:cls,semester:r.semester,studentAverage:rowAvg(r),rank:ranked.findIndex(x=>x.nis===nis)+1||null,classSize:ranked.length,cohortMode:"current_class"});
+ const expected=activeRoster().filter(x=>x.kelas===cls).map(x=>String(x.nis));const complete=expected.length>0&&expected.every(n=>ranked.some(x=>x.nis===n));
+ out.set(slug(nis)+"_"+slug(r.semester),{nis,nama:r.nama||"",kelas:cls,semester:r.semester,studentAverage:rowAvg(r),rank:complete?(ranked.findIndex(x=>x.nis===nis)+1||null):null,classSize:ranked.length,cohortMode:"current_class"});
  }}
  return out;
 }
@@ -1326,7 +1327,7 @@ $("helperList").addEventListener("change",async e=>{
 function renderStudentAcademic(){
   const ordered=[...records].sort((a,b)=>semesterRank(a.semester)-semesterRank(b.semester)),latest=ordered.at(-1),avgs=ordered.map(rowAvg).filter(Number.isFinite),combined=avgs.length?avgs.reduce((a,b)=>a+b,0)/avgs.length:null;
   $("studentLatestAvg").textContent=fmt(rowAvg(latest));$("studentCombinedAvg").textContent=fmt(combined);
-  const latestSummary=[...summaries].sort((a,b)=>semesterRank(a.semester)-semesterRank(b.semester)).at(-1);$("studentPosition").textContent=latestSummary?.rank?`${latestSummary.rank} / ${latestSummary.classSize||"—"} · berdasarkan nilai terbit`:"—";
+  const latestSummary=[...summaries].sort((a,b)=>semesterRank(a.semester)-semesterRank(b.semester)).at(-1);$("studentPosition").textContent=latestSummary?.rank?`${latestSummary.rank} / ${latestSummary.classSize||"—"} · berdasarkan nilai terbit`:latestSummary?"Menunggu publikasi kelas":"—";
   const keys=scoreKeys(ordered),metric=$("studentMetricSelect"),old=metric.value;metric.innerHTML='<option value="average">Rata-rata</option>'+keys.map(k=>`<option value="${esc(k)}">${esc(subjectLabel(k))}</option>`).join("");if([...metric.options].some(o=>o.value===old))metric.value=old;
   const sem=$("studentSemesterSelect"),oldSem=sem.value,sems=ordered.map(r=>r.semester);sem.innerHTML=sems.map(s=>`<option value="${esc(s)}">${esc(s)}</option>`).join("");if(sems.includes(oldSem))sem.value=oldSem;else if(sems.length)sem.value=sems.at(-1);
   if(subPage==='trend')renderStudentChart();if(subPage==='mygrades')renderStudentGrades();
