@@ -525,6 +525,58 @@ $("saveGradeImportBtn").addEventListener("click",async()=>{
   }catch(e){academicPreviewRead=null;msg("gradeImportMessage",e.message,"error");academicImportPlan=null;$("saveGradeImportBtn").disabled=true}finally{academicImportBusy=false}
 });
 
+
+function localImportStore(uid,action,value){
+ return new Promise((resolve,reject)=>{
+  const req=indexedDB.open("pakkom-admin-drafts",1);
+  req.onupgradeneeded=()=>req.result.createObjectStore("imports");
+  req.onerror=()=>reject(req.error);
+  req.onblocked=()=>reject(Error("Penyimpanan lokal sedang terkunci."));
+  req.onsuccess=()=>{
+   const local=req.result,tx=local.transaction("imports",action==="get"?"readonly":"readwrite"),store=tx.objectStore("imports");
+   const op=action==="get"?store.get(uid):action==="delete"?store.delete(uid):store.put(value,uid);
+   tx.oncomplete=()=>{local.close();resolve(op.result)};
+   tx.onabort=tx.onerror=()=>{local.close();reject(tx.error||Error("Penyimpanan lokal gagal."))};
+  };
+ });
+}
+function installLocalImportControls(){
+ const anchor=$("saveGradeImportBtn"),panel=document.createElement("div");
+ panel.className="academic-version-card";
+ const note=document.createElement("p");note.textContent="Draft lokal impor · belum tersimpan di Firebase. Gunakan perangkat admin pribadi.";
+ panel.append(note);
+ for(const [label,action] of [["Simpan impor di perangkat","put"],["Pulihkan impor lokal","get"],["Hapus impor lokal","delete"]]){
+  const b=document.createElement("button");b.type="button";b.className="btn ghost compact";b.textContent=label;panel.append(b);
+  b.onclick=async()=>{
+   if(!isAdmin()||academicImportBusy)return;
+   const uid=currentUser.uid;b.disabled=true;
+   try{
+    if(action==="put"){
+     const rows=gradeImportRows,mode=$("gradeImportMode").value;
+     if(!rows.length||rows.some(r=>!r.valid))throw Error("Pilih file nilai yang valid terlebih dahulu.");
+     if(!confirm("Simpan impor pada perangkat ini? Draft lokal sebelumnya akan diganti."))return;
+     await localImportStore(uid,"put",{rows,mode,at:Date.now()});
+     if(currentUser?.uid===uid)msg("gradeImportMessage","Impor tersimpan di perangkat. Belum dikirim ke Firebase.","success");
+    }else if(action==="get"){
+     const saved=await localImportStore(uid,"get");
+     if(currentUser?.uid!==uid||!isAdmin())return;
+     if(!saved)throw Error("Tidak ada impor lokal.");
+     if(!confirm("Pulihkan impor lokal dan ganti preview saat ini?"))return;
+     gradeImportRows=saved.rows;$("gradeImportMode").value=saved.mode;academicPreviewRead=null;
+     await previewAcademicImport();
+     if(currentUser?.uid===uid)msg("gradeImportMessage","Impor lokal dipulihkan. Periksa preview sebelum menyimpan draft Firebase.","success");
+    }else{
+     if(!confirm("Hapus impor lokal dari perangkat ini?"))return;
+     await localImportStore(uid,"delete");
+     if(currentUser?.uid===uid)msg("gradeImportMessage","Impor lokal dihapus.","success");
+    }
+   }catch(e){if(currentUser?.uid===uid)msg("gradeImportMessage",e.message,"error")}finally{b.disabled=false}
+  };
+ }
+ anchor.after(panel);
+}
+installLocalImportControls();
+
 let academicPublishingBusy=false;
 async function refreshAcademicDrafts(){
  if(!isAdmin())return;
