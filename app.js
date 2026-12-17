@@ -720,7 +720,7 @@ async function refreshAcademicHistory(){
          tx.set(x.draft,{nis:base.nis,nama:base.nama,kelas:base.kelas,semester:base.semester,scores:before?.scores||{},deleted:!before,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
        }
      });
-     msg("gradeImportMessage","Draft pemulihan siap diperiksa dan dipublikasikan.","success");await refreshAcademicDrafts();
+     msg("gradeImportMessage","Draft pemulihan siap diperiksa dan dipublikasikan.","success");draftReadPending=null;await refreshAcademicDrafts();
    }catch(e){msg("gradeImportMessage",e.message,"error")}finally{academicPublishingBusy=false;rollback.disabled=false}};
    p.append(b,rollback);el.append(p);
  }
