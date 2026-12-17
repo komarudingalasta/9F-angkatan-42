@@ -1758,7 +1758,7 @@ $('smartReportCenter').onclick=async()=>{
  const dates=finalAttendanceRows().map(x=>x.date).filter(Boolean).sort();
  $('srcFrom').value=dates[0]||today();$('srcTo').value=dates.at(-1)||today();$('srcDate').value=today();
  const classRoster=()=>roster.filter(r=>String(r.kelas)===$('srcClass').value);
- const selectedRows=r=>rows.filter(x=>String(x.nis)===String(r.nis)&&semesterRank(x.semester)===Number($('srcSemester').value));
+ const selectedRows=r=>adminAcademicRows().filter(x=>String(x.nis)===String(r.nis)&&semesterRank(x.semester)===Number($('srcSemester').value));
  const safeName=v=>String(v||'').replace(/[^a-zA-Z0-9_-]+/g,'-').slice(0,80);
  const fileName=r=>'Laporan-'+safeName(r.name)+'-'+safeName(r.nis)+'-Sem-'+$('srcSemester').value+'.pdf';
  function saveBlob(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
@@ -1776,11 +1776,11 @@ $('smartReportCenter').onclick=async()=>{
  const ready=selectedRows(r).length>0, result=results.get(String(r.nis));
  status.textContent=result?.blob?'PDF siap':result?.error?'Gagal: '+result.error:ready?'Nilai tersedia':'Nilai belum tersedia';
  const b=document.createElement('button');b.type='button';b.className='btn primary';b.textContent=result?.blob?'Unduh PDF':'Buka laporan';b.disabled=busy||!ready;
- b.onclick=()=>{if(!live())return;if(!result?.blob){printReport(r.nis,Number($('srcSemester').value));return;}saveBlob(result.blob,fileName(r));};
+ b.onclick=()=>{if(!live()||!adminDraftReady||adminDraftRows.length)return;if(!result?.blob){printReport(r.nis,Number($('srcSemester').value));return;}saveBlob(result.blob,fileName(r));};
  item.append(title,status,b);
  if(result?.blob){
  const preview=document.createElement('button');preview.type='button';preview.className='btn ghost';preview.textContent='Lihat PDF';preview.disabled=busy;
- preview.onclick=()=>{if(!live())return;const url=URL.createObjectURL(result.blob);const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener noreferrer';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);};item.append(preview);
+ preview.onclick=()=>{if(!live()||!adminDraftReady||adminDraftRows.length)return;const url=URL.createObjectURL(result.blob);const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener noreferrer';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);};item.append(preview);
  }
  if(ready){const retry=document.createElement('button');retry.type='button';retry.className='btn ghost';retry.textContent=result?'Generate ulang':'Generate PDF';retry.disabled=busy;retry.onclick=()=>generate([r]);item.append(retry);}
  host.append(item);
@@ -1836,7 +1836,7 @@ $('smartReportCenter').onclick=async()=>{
  }
  $('srcPublish').onclick=async()=>{
  if(busy||!live()||!adminDraftReady||adminDraftRows.length)return;
- const list=classRoster();if(!list.length||!list.every(r=>results.get(String(r.nis))?.snapshot))return;
+ const list=classRoster();if(!list.length||list.length>500||!list.every(r=>results.get(String(r.nis))?.snapshot))return;
  if(!confirm('Publikasikan '+list.length+' laporan semester ini kepada siswa? Laporan semester yang sama akan diperbarui.'))return;
  busy=true;for(const id of [...settings,'srcGenerate'])$(id).disabled=true;render();
  try{
