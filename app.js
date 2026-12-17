@@ -1005,6 +1005,34 @@ function renderAttendanceToday(){
   $("attendanceActual").textContent=`${attendanceForDate(d).length} data tersimpan · ${calendarStatus(d).kind==="active"?"Hari masuk":"Libur"}. Ringkasan H/S/I/A adalah isian, bukan jumlah tersimpan.`;
   $("attendanceList").innerHTML=list.map(s=>attendanceRowHtml(s,d,false)).join("")||'<div class="muted">Belum ada daftar siswa.</div>';setAttDeleteMode(false);$("attDeleteMode").disabled=!attendanceForDate(d).length;updateAttendanceCounts();
 }
+let restoredAttendance=null;
+const restoreAttendanceBtn=document.createElement("button");
+restoreAttendanceBtn.type="button";restoreAttendanceBtn.className="btn ghost compact";restoreAttendanceBtn.textContent="Pulihkan kehadiran lokal";
+$("saveAttendanceBtn").after(restoreAttendanceBtn);
+restoreAttendanceBtn.onclick=async()=>{
+ if(!isAdmin()||attendanceDeleting)return;
+ const uid=currentUser.uid;restoreAttendanceBtn.disabled=true;
+ try{
+  const list=(await localImportStore(uid,"list")||[]).filter(x=>x.kind==="attendance");
+  if(currentUser?.uid!==uid)return;
+  if(!list.length)throw Error("Antrean kehadiran kosong.");
+  const choice=prompt(list.map((x,i)=>(i+1)+". "+x.date+" · "+x.rows.length+" siswa").join("\n")+"\nPilih nomor:");
+  if(choice===null)return;const saved=list[Number(choice)-1];if(!saved)throw Error("Nomor tidak valid.");
+  if(!calendarReady||calendarStatus(saved.date).kind!=="active")throw Error("Kalender belum terverifikasi atau tanggal libur.");
+  const fresh=await fetchCollection("attendance",db.collection("attendance").where("date","==",saved.date));
+  if(currentUser?.uid!==uid||!isAdmin())return;
+  const roster=activeRoster(),ids=new Set(roster.map(x=>String(x.nis)));
+  if(saved.rows.length!==ids.size||new Set(saved.rows.map(x=>x.nis)).size!==ids.size||saved.rows.some(x=>!ids.has(x.nis)||!["Hadir","Sakit","Izin","Alpa"].includes(x.status)))throw Error("Daftar siswa berubah. Periksa backup secara manual.");
+  const changes=saved.rows.filter(x=>{const old=fresh.find(y=>String(y.nis)===x.nis);return old?.status!==x.status});
+  if(!confirm("Pulihkan "+saved.date+"? "+changes.length+" status berbeda dari Firebase. Periksa sebelum menyimpan."))return;
+  attendance=attendance.filter(x=>x.date!==saved.date).concat(fresh);
+  $("attendanceDate").value=saved.date;renderAttendanceToday();
+  const map=new Map(saved.rows.map(x=>[x.nis,x.status]));
+  for(const row of $("attendanceList").querySelectorAll(".att-row")){row.dataset.status=map.get(row.dataset.nis);row.querySelector(".status-pill").textContent=row.dataset.status;}
+  updateAttendanceCounts();restoredAttendance={uid,id:saved.id,date:saved.date,rows:JSON.stringify(saved.rows)};
+  msg("attendanceSaveMessage","Draft lokal dipulihkan. Periksa status sebelum menyimpan.","success");
+ }catch(e){if(currentUser?.uid===uid)msg("attendanceSaveMessage",e.message,"error")}finally{restoreAttendanceBtn.disabled=false}
+};
 $("saveAttendanceBtn").addEventListener("click",async()=>{
   if(!isAdmin()||attendanceDeleting||$("attendanceList").classList.contains("delete-mode"))return;
   if(!calendarReady||calendarStatus($("attendanceDate").value||today()).kind!=="active")return alert("Tanggal libur atau kalender belum terverifikasi. Atur tanggal masuk terlebih dahulu.");
@@ -1013,6 +1041,7 @@ $("saveAttendanceBtn").addEventListener("click",async()=>{
   const roster=activeRoster();
   msg("attendanceSaveMessage","Menyimpan koreksi dan menyelaraskan rekap…");
   const uid=currentUser.uid,localRows=rows.map(row=>({nis:row.dataset.nis,status:row.dataset.status||"Hadir"}));
+  const selected=restoredAttendance;
   let committed=false;
   try{
     let batch=db.batch(),count=0;
@@ -1040,6 +1069,8 @@ $("saveAttendanceBtn").addEventListener("click",async()=>{
       count++;
     });
     await batch.commit();committed=true;
+    if(currentUser?.uid!==uid)return;
+    if(selected?.uid===uid&&selected.date===d&&selected.rows===JSON.stringify(localRows)){await localImportStore(uid,"remove",selected.id);restoredAttendance=null;}
     await refreshAttendanceViews("attendanceSaveMessage",`${count} siswa disimpan. Input, rekap, dan data siswa sudah diselaraskan.`,[d]);
   }catch(e){
     if(currentUser?.uid!==uid)return;
