@@ -210,7 +210,7 @@ function showOfflineAdminWorkspace(uid){
  panel.append(heading,note);
  const status=document.createElement("p");panel.append(status);
  const button=(label,fn)=>{const b=document.createElement("button");b.type="button";b.className="btn ghost";b.textContent=label;b.onclick=async()=>{if(currentUser?.uid!==uid||!isAdmin())return;b.disabled=true;try{await fn()}catch(e){status.textContent=e.message}finally{b.disabled=false}};panel.append(b)};
- button("Periksa antrean lokal",async()=>{const [draft,queue]=await Promise.all([localImportStore(uid,"get"),localImportStore(uid,"list")]);if(currentUser?.uid===uid)status.textContent=(draft?"1 draft manual":"0 draft manual")+" · "+(queue?.length||0)+" impor dalam antrean";});
+ button("Periksa antrean lokal",async()=>{const [draft,queue]=await Promise.all([localImportStore(uid,"get"),localImportStore(uid,"list")]);if(currentUser?.uid===uid)status.textContent=(draft?"1 draft manual":"0 draft manual")+" · "+(queue?.length||0)+" data dalam antrean";});
  button("Unduh semua backup lokal",async()=>{const [draft,queue]=await Promise.all([localImportStore(uid,"get"),localImportStore(uid,"list")]);if(currentUser?.uid!==uid||!confirm("Backup berisi data pribadi siswa. Simpan dengan aman."))return;const url=URL.createObjectURL(new Blob([JSON.stringify({format:"pakkom-local-backup-v1",draft,queue:queue||[]},null,2)],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="PakKom-backup-lokal.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});
  button("Muat ulang setelah kuota pulih",()=>location.reload());
  button("Keluar",()=>auth.signOut());
@@ -566,7 +566,7 @@ function localImportStore(uid,action,value){
   req.onsuccess=()=>{
    const local=req.result,queued=["enqueue","list","remove"].includes(action),name=queued?"queue":"imports",tx=local.transaction(name,["get","list"].includes(action)?"readonly":"readwrite"),store=tx.objectStore(name);
    let op;
-   if(queued){op=store.get(uid);op.onsuccess=()=>{const list=op.result||[];if(action==="enqueue"){const fingerprint=JSON.stringify([value.mode,value.rows]);if(!list.some(x=>JSON.stringify([x.mode,x.rows])===fingerprint))store.put([...list,{...value,id:crypto.randomUUID()}],uid);}else if(action==="remove")store.put(list.filter(x=>x.id!==value),uid);};}
+   if(queued){op=store.get(uid);op.onsuccess=()=>{const list=op.result||[];if(action==="enqueue"){const fingerprint=JSON.stringify([value.mode,value.date||null,value.rows]);if(!list.some(x=>JSON.stringify([x.mode,x.date||null,x.rows])===fingerprint))store.put([...list,{...value,id:crypto.randomUUID()}],uid);}else if(action==="remove")store.put(list.filter(x=>x.id!==value),uid);};}
    else op=action==="get"?store.get(uid):action==="delete"?store.delete(uid):store.put(value,uid);
    tx.oncomplete=()=>{local.close();resolve(op.result)};
    tx.onabort=tx.onerror=()=>{local.close();reject(tx.error||Error("Penyimpanan lokal gagal."))};
@@ -599,7 +599,7 @@ function installLocalImportControls(){
      await previewAcademicImport();
      if(currentUser?.uid===uid)msg("gradeImportMessage","Impor lokal dipulihkan. Periksa preview sebelum menyimpan draft Firebase.","success");
     }else if(action==="queue"){
-     const list=await localImportStore(uid,"list");if(currentUser?.uid!==uid||!isAdmin())return;
+     const list=(await localImportStore(uid,"list")||[]).filter(x=>x.kind!=="attendance");if(currentUser?.uid!==uid||!isAdmin())return;
      if(!list?.length)throw Error("Antrean lokal kosong.");
      const choice=prompt(list.map((x,i)=>(i+1)+". "+new Date(x.at).toLocaleString("id-ID")+" · "+x.rows.length+" baris · "+x.mode).join("\n")+"\nMasukkan nomor untuk preview:");
      if(choice===null)return;const saved=list[Number(choice)-1];if(!saved)throw Error("Nomor tidak valid.");
@@ -1012,6 +1012,8 @@ $("saveAttendanceBtn").addEventListener("click",async()=>{
   const rows=[...$("attendanceList").querySelectorAll(".att-row")];
   const roster=activeRoster();
   msg("attendanceSaveMessage","Menyimpan koreksi dan menyelaraskan rekap…");
+  const uid=currentUser.uid,localRows=rows.map(row=>({nis:row.dataset.nis,status:row.dataset.status||"Hadir"}));
+  let committed=false;
   try{
     let batch=db.batch(),count=0;
     rows.forEach(row=>{
@@ -1037,10 +1039,14 @@ $("saveAttendanceBtn").addEventListener("click",async()=>{
       if(old?.status!==row.dataset.status) batch.set(db.collection("auditLog").doc(),{actor:currentUser.uid,action:"Koreksi kehadiran",nis,date:d,before:old?.status||"Belum tercatat",after:row.dataset.status,at:firebase.firestore.FieldValue.serverTimestamp()});
       count++;
     });
-    await batch.commit();
+    await batch.commit();committed=true;
     await refreshAttendanceViews("attendanceSaveMessage",`${count} siswa disimpan. Input, rekap, dan data siswa sudah diselaraskan.`,[d]);
   }catch(e){
-    msg("attendanceSaveMessage","Gagal menyimpan: "+e.message,"error");
+    if(currentUser?.uid!==uid)return;
+    if(committed){msg("attendanceSaveMessage","Kehadiran sudah tersimpan; penyegaran rekap gagal.","error");return;}
+    if(e.code==="resource-exhausted"){
+      try{await localImportStore(uid,"enqueue",{kind:"attendance",mode:"attendance",date:d,rows:localRows,at:Date.now()});if(currentUser?.uid===uid)msg("attendanceSaveMessage","Kehadiran tersimpan lokal. Belum masuk rekap resmi.","success");}catch(err){msg("attendanceSaveMessage","Penyimpanan lokal gagal: "+err.message,"error");}
+    }else msg("attendanceSaveMessage","Gagal menyimpan: "+e.message,"error");
   }
 });
 function renderLeaveRequestsAdmin(){
