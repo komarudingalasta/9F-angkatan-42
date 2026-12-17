@@ -48,5 +48,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install --no-save --package-lock=false jspdf@2.5.2
-      - run: node --test tests/certificate-pdf.test.cjs
+      - run: npm install --no-save --package-lock=false jspdf@2.5.2 pdf-lib@1.17.1 jszip@3.10.1
+      - run: node --test tests/certificate-pdf.test.cjs tests/bulk-reports-pdf.test.cjs
