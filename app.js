@@ -1775,7 +1775,7 @@ $('smartReportCenter').onclick=async()=>{
  $('srcDraftStatus').textContent=!adminDraftReady?'Status nilai belum terverifikasi. Periksa status nilai.':draftBlocked()?'Ada draft terkait kelas dan semester ini. Selesaikan di menu Siswa.':'Nilai semester terpilih terverifikasi.';
  $('srcGenerate').disabled=busy||draftBlocked();$('srcVerifyDraft').disabled=busy;
  const complete=classRoster().length>0&&classRoster().every(r=>results.get(String(r.nis))?.blob);
- $('srcCombined').disabled=$('srcZip').disabled=busy||!complete;$('srcPublish').disabled=busy||!complete||draftBlocked();
+ $('srcCombined').disabled=$('srcZip').disabled=busy||!complete||draftBlocked();$('srcPublish').disabled=busy||!complete||draftBlocked();
  $('srcBulkStatus').textContent=complete?'Semua PDF siap diunduh.':'Unduhan kelas tersedia setelah seluruh PDF siap.';
  const q=$('srcSearch').value.trim().toLowerCase(),list=classRoster().filter(r=>[r.name,r.nis].some(v=>String(v||'').toLowerCase().includes(q)));
  $('srcCount').textContent=list.length+' siswa';root.replaceChildren();
@@ -1865,7 +1865,7 @@ $('smartReportCenter').onclick=async()=>{
  };
  $('srcCombined').onclick=()=>bulk('pdf');
  $('srcZip').onclick=()=>bulk('zip');
- $('srcVerifyDraft').onclick=async()=>{if(busy||!live())return;busy=true;render();try{await refreshAcademicDrafts();}catch(e){if(live())alert('Verifikasi nilai gagal: '+e.message);}finally{busy=false;if(live())render();}};
+ $('srcVerifyDraft').onclick=async()=>{if(busy||!live())return;busy=true;results.clear();$('srcProgress').textContent='Status nilai diperiksa ulang. Generate kembali.';render();try{await refreshAcademicDrafts();}catch(e){if(live())alert('Verifikasi nilai gagal: '+e.message);}finally{busy=false;if(live())render();}};
  $('srcGenerate').onclick=()=>generate();
  render();
  }catch(e){if(currentPage())$('reportCenterBody').textContent='Laporan belum dapat dimuat. Buka kembali menu Laporan. '+e.message;}
