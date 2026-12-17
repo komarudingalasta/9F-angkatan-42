@@ -156,6 +156,7 @@ async function init(){
 }
 async function handleAuthState(user){
   helperRosterCache=null;
+  academicPreviewRead=null;academicPreviewGeneration++;academicImportPlan=null;
   awardsUI.reset();
   if(currentUser && currentUser.uid!==user?.uid){try{sessionStorage.removeItem('pakkom-att-v1:'+currentUser.uid)}catch{}}
   currentUser=user;celebrationState=null;$("celebrationDialog").close();studentAwards=null;studentAwardPending=null;studentPhoto=null;delete $("app").dataset.studentTheme;$("studentAvatar").classList.add("hidden");$("studentAvatar").replaceChildren();$("profileAvatar").replaceChildren();$("studentLogoutDialog").close();
@@ -542,7 +543,10 @@ $("saveGradeImportBtn").addEventListener("click",async()=>{
 let academicPublishingBusy=false;
 async function refreshAcademicDrafts(){
  if(!isAdmin())return;
- const snap=await db.collection("academicDrafts").get({source:"server"});
+ const uid=currentUser.uid;
+ if(Date.now()<quotaPauseUntil)throw Error("Kuota Firestore terlampaui. Tunggu reset.");
+ let snap;try{snap=await db.collection("academicDrafts").get({source:"server"});}catch(e){if(e.code==="resource-exhausted")quotaPauseUntil=Date.now()+300000;throw e;}
+ if(currentUser?.uid!==uid||!isAdmin())return;
  const groups=new Map();
  for(const d of snap.docs){const r=d.data(),key=JSON.stringify([r.kelas,r.semester]);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(d);}
  $("academicDraftList").replaceChildren();
