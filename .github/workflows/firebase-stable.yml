@@ -14,7 +14,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tests/firebase-stable.test.cjs tests/academic-publishing.test.cjs tests/firestore-efficiency.test.cjs tests/academic-smart-sync.test.cjs tests/app-experience.test.cjs tests/award-drafts.test.cjs
+      - run: node --test tests/firebase-stable.test.cjs tests/academic-publishing.test.cjs tests/firestore-efficiency.test.cjs tests/academic-smart-sync.test.cjs tests/app-experience.test.cjs tests/award-drafts.test.cjs tests/photo-reliability.test.cjs
 
   firestore-rules:
     runs-on: ubuntu-latest
