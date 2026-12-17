@@ -102,7 +102,13 @@ function openSub(key){
  if(['calendar','history','leaves'].includes(key))renderStudentAttendance();
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-sub],[data-subback]');if(b)openSub(b.dataset.sub||'');});
-function showPage(page){
+let navigationGeneration=0;
+async function showPage(page){
+  const generation=++navigationGeneration,uid=currentUser?.uid;
+  if(isAdmin()&&page.startsWith("admin")&&page!=="adminDashboard"&&!adminHistoryReady){
+    try{await ensureAdminHistory()}catch(e){if(currentUser?.uid===uid&&generation===navigationGeneration)alert("Riwayat belum dapat dimuat: "+e.message);return false;}
+    if(currentUser?.uid!==uid||generation!==navigationGeneration)return false;
+  }
   const el=$(page+"Page"); if(!el||!profile)return;
   if((isAdmin()&&!page.startsWith("admin"))||(!isAdmin()&&!page.startsWith("student")))return;
   document.querySelectorAll(".page").forEach(p=>p.classList.toggle("hidden",p!==el));
@@ -123,6 +129,7 @@ function showPage(page){
   if(page==="studentAttendance")cachedRender(page,renderStudentAttendance);
   if(page==="studentHelper")renderHelperAttendance();
   if(page==="studentDocuments")loadDocuments();
+  return true;
 }
 document.addEventListener("click",e=>{
   const b=e.target.closest("[data-page]");
@@ -155,7 +162,7 @@ async function init(){
   }
 }
 async function handleAuthState(user){
-  helperRosterCache=null;
+  helperRosterCache=null;adminHistoryReady=false;adminHistoryPending=null;
   academicPreviewRead=null;academicPreviewGeneration++;academicImportPlan=null;
   awardsUI.reset();
   if(currentUser && currentUser.uid!==user?.uid){try{sessionStorage.removeItem('pakkom-att-v1:'+currentUser.uid)}catch{}}
@@ -180,7 +187,7 @@ async function handleAuthState(user){
     $("systemNotice").innerHTML='<div class="loading-shell"><div class="loading-mark">PakKom</div><b>Student Analytics</b><div class="loading-track"></div><small>Menyiapkan ruang kerja…</small></div>';
     $("app").inert=true; showApp();
     
-    await loadRoleData();
+    await loadRoleData(null,isAdmin());
     if(currentUser?.uid!==user.uid)return;
     await loadCalendar();
     if(currentUser?.uid!==user.uid)return;
@@ -257,18 +264,26 @@ const ATT_CACHE_TTL=15*60*1000;
 function readOwnAttendanceCache(uid,nis){try{const x=JSON.parse(sessionStorage.getItem('pakkom-att-v1:'+uid)||'null');return x&&x.nis===nis&&Date.now()-x.at<ATT_CACHE_TTL&&Array.isArray(x.rows)?x:null}catch{return null}}
 function writeOwnAttendanceCache(uid,nis,rows,at=Date.now()){try{sessionStorage.setItem('pakkom-att-v1:'+uid,JSON.stringify({nis,at,rows}))}catch{}}
 async function loadOwnAttendance(uid,nis,allowCache){const cached=allowCache?readOwnAttendanceCache(uid,nis):null;if(cached)return cached.rows;const rows=await fetchCollection('attendance',db.collection('attendance').where('nis','==',nis));if(currentUser?.uid===uid)writeOwnAttendanceCache(uid,nis,rows);return rows}
-async function loadRoleData(only=null){
+let adminHistoryReady=false,adminHistoryPending=null;
+async function ensureAdminHistory(){
+ if(!isAdmin()||adminHistoryReady)return;
+ if(adminHistoryPending)return adminHistoryPending;
+ const uid=currentUser.uid;
+ const pending=loadRoleData(["attendance"]).then(()=>{if(currentUser?.uid!==uid)throw Error("Sesi berubah.");adminHistoryReady=true;pageCache.clear();});
+ adminHistoryPending=pending;try{await pending}finally{if(adminHistoryPending===pending)adminHistoryPending=null;}
+}
+async function loadRoleData(only=null,recentOnly=false){
   const uid=currentUser?.uid, admin=isAdmin(), nis=String(profile?.nis||"");
   const permitted=admin?["records","studentSummaries","users","attendance","leaveRequests","classRoster","subjects"]:["records","studentSummaries","attendance","leaveRequests"];
   const names=only?permitted.filter(n=>only.includes(n)):permitted;
   const results=[];
   for(const name of names){
     if(currentUser?.uid!==uid)throw Error("Sesi akun berubah.");
-    results.push(await (!admin&&name==="attendance"?loadOwnAttendance(uid,nis,!only):fetchCollection(name,admin?db.collection(name):db.collection(name).where("nis","==",nis))));
+    results.push(await (!admin&&name==="attendance"?loadOwnAttendance(uid,nis,!only):fetchCollection(name,admin?(recentOnly&&name==="attendance"?db.collection(name).where("date",">=",dateDaysAgo(29)):db.collection(name)):db.collection(name).where("nis","==",nis))));
   }
   if(currentUser?.uid!==uid)throw new Error("Sesi akun berubah.");
   const data=Object.fromEntries(names.map((name,i)=>[name,results[i]]));
-  if(data.records)records=data.records;if(data.studentSummaries)summaries=data.studentSummaries;if(data.attendance)attendance=data.attendance;if(data.leaveRequests)leaveRequests=data.leaveRequests;
+  if(data.records)records=data.records;if(data.studentSummaries)summaries=data.studentSummaries;if(data.attendance){attendance=data.attendance;if(admin&&!recentOnly)adminHistoryReady=true;}if(data.leaveRequests)leaveRequests=data.leaveRequests;
   if(data.users)users=data.users;if(data.classRoster)classRoster=data.classRoster;if(data.subjects)subjects=data.subjects;
 }
 async function refreshAdminData(){await loadRoleData();renderAdminDashboard()}
@@ -1516,7 +1531,7 @@ function renderHolidays(){try{if(typeof renderSmartCalendar==='function')renderS
 function renderAdminNotes(){const d=today(),rows=leaveRequests.filter(x=>leaveCovers(x,d)&&['Disetujui','Menunggu'].includes(x.status));$('adminNotesDate').textContent=dateID(d);$('adminNotesBody').innerHTML=rows.length?['Disetujui','Menunggu'].map(st=>{const rr=rows.filter(x=>x.status===st);return rr.length?`<h4>${st} (${rr.length})</h4>${rr.map(x=>`<div class="note-row"><b>${esc(x.name||x.nis)} — ${esc(x.type)}</b><small>${esc(x.note||'Tanpa keterangan')} · ${esc(dateID(x.startDate))}${x.endDate&&x.endDate!==x.startDate?' – '+esc(dateID(x.endDate)):''}</small></div>`).join('')}`:''}).join(''):'<p class="note-empty">Tidak ada pengajuan izin atau sakit hari ini.</p>';$('notesManage').classList.toggle('hidden',!rows.length);}
 function renderHelperNotes(){const el=$('helperDailyNotes');el.classList.toggle('hidden',!profile?.attendanceHelper);if(!profile?.attendanceHelper)return;const rr=finalAttendanceRows(helperRows).filter(x=>x.date===today()&&x.source==='Pengajuan'&&['Izin','Sakit'].includes(x.status));$('helperNotesBody').innerHTML=rr.map(x=>`<div class="note-row"><b>${esc(x.name||x.nis)}</b><span>${esc(x.status)} · Terkunci</span></div>`).join('')||'<p class="note-empty">Belum ada status izin/sakit yang disetujui.</p>';$('helperNotesDate').textContent=dateID();const state=helperDayState();$('helperDashboardOpen').disabled=!state.allowed;$('helperDashboardOpen').textContent=state.allowed?'Isi Kehadiran Kelas':state.reason;}
 $('helperDashboardOpen').onclick=()=>{if(helperDayState().allowed)showPage('studentHelper')};
-$('notesManage').onclick=()=>{showPage('adminAttendance');openSub("requests")};
+$('notesManage').onclick=async()=>{if(await showPage('adminAttendance'))openSub("requests")};
 function refreshLiveDay(){if(!currentUser||!profile||!liveDate||liveDate===today())return;startLive();helperRows=[];scheduleLiveRender();if(profile.attendanceHelper===true&&!isAdmin()){renderHelperNotes();if(!$('studentHelperPage').classList.contains('hidden'))renderHelperAttendance();}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshLiveDay()});
 function pauseQuotaListeners(e){if(e?.code!=='resource-exhausted')return;quotaPauseUntil=Date.now()+300000;liveGeneration++;clearInterval(liveDayTimer);liveDayTimer=null;liveStops.forEach(f=>f());liveStops=[];liveDate='';$('systemNotice').textContent='Kuota Firestore terlampaui. Sinkronisasi dijeda. Data yang sudah dimuat tetap tersedia; muat ulang setelah kuota pulih.';}
