@@ -28,7 +28,7 @@ function isStudent(){return profile?.role==="student"}
 function validScore(v){return (typeof v==='number'||(typeof v==='string'&&v.trim()!==''))&&Number.isFinite(Number(v))}
 function rowAvg(r){const vals=Object.values(r?.scores||{}).filter(validScore).map(Number);return vals.length?vals.reduce((a,b)=>a+b,0)/vals.length:null}
 function semesterRank(v){const m=String(v??"").match(/\d+/);return m?Number(m[0]):0}
-function semesterLabel(v,short=false){const m=String(v??'').trim().match(/^(?:semester\s*|s\s*)?([1-6])$/i);return m?(short?'S':'Semester ')+m[1]:String(v??'')}
+function semesterLabel(v,short=false){const m=String(v??'').trim().match(/^(?:semester\s*|s\s*)?([1-6])$/i);return m?(short?'Sem ':'Semester ')+m[1]:String(v??'')}
 function latestRecord(rows){return [...rows].sort((a,b)=>semesterRank(a.semester)-semesterRank(b.semester)).at(-1)||null}
 function unique(arr){return [...new Set(arr.filter(Boolean))]}
 function subjectOrder(k){
