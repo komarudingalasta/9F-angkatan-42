@@ -30,7 +30,13 @@ function rowAvg(r){const vals=Object.values(r?.scores||{}).filter(validScore).ma
 function semesterRank(v){const m=String(v??"").match(/\d+/);return m?Number(m[0]):0}
 function latestRecord(rows){return [...rows].sort((a,b)=>semesterRank(a.semester)-semesterRank(b.semester)).at(-1)||null}
 function unique(arr){return [...new Set(arr.filter(Boolean))]}
-function scoreKeys(rows){return unique(rows.flatMap(r=>Object.keys(r.scores||{}))).sort()}
+function subjectOrder(k){
+ const key=String(k).toLowerCase().replace(/[^a-z0-9]/g,'');
+ const groups=[['pai','pendidikanagamaislam','pendidikanagamaislamdanbudipekerti','agama'],['pp','ppkn','pkn','pendidikanpancasila','pendidikanpancasiladankewarganegaraan'],['bindo','bi','bahasaindonesia','bindonesia'],['mtk','matematika','math'],['ipa','ilmupengetahuanalam'],['ips','ilmupengetahuansosial'],['bing','bahasainggris','binggris'],['pjok','penjas','pendidikanjasmaniolahragadankesehatan'],['infor','informatika','tik'],['prakaryaseni','prakarya','seni','senibudaya','senirupa','senimusik','senitari','seniteater','prakaryadansenibudaya']];
+ const i=groups.findIndex(g=>g.includes(key));return i<0?groups.length:i;
+}
+function compareSubjects(a,b){return subjectOrder(a)-subjectOrder(b)||String(a).localeCompare(String(b))}
+function scoreKeys(rows){return unique(rows.flatMap(r=>Object.keys(r.scores||{}))).sort(compareSubjects)}
 function subjectLabel(k){if(["ipa","ips","pjok"].includes(k.toLowerCase()))return k.toUpperCase();return k.replace(/_/g," ").replace(/\b\w/g,c=>c.toUpperCase())}
 function normalizeStatus(v){const x=String(v??"").trim().toUpperCase();return ({H:"Hadir",HADIR:"Hadir",S:"Sakit",SAKIT:"Sakit",I:"Izin",IZIN:"Izin",A:"Alpa",ALPA:"Alpa"})[x]||null}
 function attendanceId(nis,date){return `${slug(nis)}_${date}`.slice(0,220)}
@@ -639,7 +645,7 @@ $("academicTableBody").addEventListener("click",async e=>{
     editingGradeId=r.id;editingGradeBase=draft.exists?draft.data():r;editingGradeDraftKey=academicSnapshotKey(draft);
     $("gradeEditTitle").textContent=`Edit Nilai · ${r.nama||r.nis}`;
     $("gradeEditMeta").textContent=`NIS ${r.nis} · ${r.kelas} · Semester ${r.semester}`;
-    const keys=Object.keys(editingGradeBase.scores||{}).sort();
+    const keys=Object.keys(editingGradeBase.scores||{}).sort(compareSubjects);
     $("gradeEditFields").innerHTML=keys.map(k=>`<label>${esc(subjectLabel(k))}<input type="number" min="0" max="100" step="0.01" data-grade-key="${esc(k)}" value="${esc(editingGradeBase.scores[k])}"></label>`).join("")||'<div class="muted">Tidak ada nilai mapel.</div>';
     $("gradeEditMessage").textContent="";
     $("gradeEditModal").classList.remove("hidden");
@@ -1189,7 +1195,7 @@ return {m,html:`<div class="journey-grid">${tile('Nilai terakhir',journeyFmt(m.l
 function journeyGraph(canvas,rows,metric){const vals=journeySeries(rows,metric);return new Chart(canvas,{type:'line',data:{labels:rows.map(r=>String(r.semester).replace(/semester\s*/i,'Sem ')),datasets:[{data:vals,tension:0,spanGaps:false,borderColor:'#234E70',borderWidth:3,pointRadius:4,pointBackgroundColor:vals.map((v,i)=>i&&v!==null&&vals[i-1]!==null?journeyColor(v-vals[i-1]):'#234E70'),segment:{borderColor:c=>journeyColor(c.p1.parsed.y-c.p0.parsed.y)}}]},options:{responsive:true,maintainAspectRatio:false,layout:{padding:{top:24,right:18,left:12}},plugins:{legend:{display:false}},scales:{y:{min:0,max:100,ticks:{stepSize:20}},x:{ticks:{maxRotation:0}}}},plugins:[{id:'journeyLabels',afterDatasetsDraw(chart){const ctx=chart.ctx;ctx.save();ctx.font='bold 12px sans-serif';ctx.textAlign='center';ctx.fillStyle='#172334';chart.getDatasetMeta(0).data.forEach((p,i)=>{if(vals[i]!==null&&!p.skip)ctx.fillText(journeyFmt(vals[i]),p.x,p.y-10)});ctx.restore()}}]})}
 function renderStudentChart(){const rows=[...records].sort((a,b)=>semesterRank(a.semester)-semesterRank(b.semester)),metric=$('studentMetricSelect').value;const result=journeyMarkup(rows,metric);$('studentJourneyInsights').innerHTML=result.html;charts.student?.destroy();charts.student=journeyGraph($('studentTrendChart'),rows,metric)}
 function renderStudentGrades(){
-  const sem=$("studentSemesterSelect").value,r=records.find(x=>String(x.semester)===String(sem));$("studentGradeGrid").innerHTML=r?Object.entries(r.scores||{}).map(([k,v])=>`<div class="grade-card"><b>${esc(subjectLabel(k))}</b><strong>${fmt(v)}</strong></div>`).join(""):'<div class="muted">Belum ada nilai.</div>';
+  const sem=$("studentSemesterSelect").value,r=records.find(x=>String(x.semester)===String(sem));$("studentGradeGrid").innerHTML=r?Object.entries(r.scores||{}).sort(([a],[b])=>compareSubjects(a,b)).map(([k,v])=>`<div class="grade-card"><b>${esc(subjectLabel(k))}</b><strong>${fmt(v)}</strong></div>`).join(""):'<div class="muted">Belum ada nilai.</div>';
 }
 
 /* STUDENT ATTENDANCE */
@@ -1515,7 +1521,7 @@ $('myPhoto').onchange=async()=>{
 $('removePhoto').onclick=async()=>{if(!isStudent())return;try{const uid=currentUser.uid;await db.collection('studentPhotos').doc(uid).delete();if(currentUser?.uid===uid){studentPhoto=null;renderAvatar();$('photoStatus').textContent='Foto dihapus.';}}catch(e){$('photoStatus').textContent=e.message;}};
 function renderV23Admin(){renderRoster();const st=attendanceStats(attendanceForDate(today()));$('v23AdminNotice').textContent=`Hadir ${st.hadir} · Sakit ${st.sakit} · Izin ${st.izin} · Alpa ${st.alpa} · Belum tercatat ${Math.max(0,activeRoster().length-st.total)} · ${leaveRequests.filter(x=>x.status==='Menunggu').length} pengajuan menunggu`;const el=$('v23StudentSelect'),old=el.value;el.innerHTML=activeRoster().map(x=>`<option value="${esc(x.nis)}">${esc(x.name)}</option>`).join('');if([...el.options].some(x=>x.value===old))el.value=old}
 function renderV23Student(){const st=attendanceStats(attendanceForNis(profile?.nis));$('v23StudentNotice').textContent=`Kehadiran ${st.percentage}% (${st.hadir}/${st.total} hari) · ${leaveRequests.filter(x=>x.status==='Disetujui').length} pengajuan disetujui · ${leaveRequests.filter(x=>x.status==='Menunggu').length} menunggu`}
-function report(nis){const st=attendanceStats(attendanceForNis(nis));const rr=records.filter(x=>String(x.nis)===String(nis));const person=isAdmin()?activeRoster().find(x=>String(x.nis)===String(nis)):profile;return `<h2>Laporan individual</h2><p>${esc(person?.name)} · NIS ${esc(nis)} · ${esc(person?.kelas)}</p><p>Hadir ${st.hadir} | Sakit ${st.sakit} | Izin ${st.izin} | Alpa ${st.alpa} | ${st.percentage}%</p><h3>Akademik</h3>${rr.map(x=>`<h4>${esc(x.semester)} · ${fmt(rowAvg(x))}</h4><p>${Object.entries(x.scores||{}).map(([k,v])=>`${esc(subjectLabel(k))}: ${esc(v)}`).join(' · ')}</p>`).join('')}`}
+function report(nis){const st=attendanceStats(attendanceForNis(nis));const rr=records.filter(x=>String(x.nis)===String(nis));const person=isAdmin()?activeRoster().find(x=>String(x.nis)===String(nis)):profile;return `<h2>Laporan individual</h2><p>${esc(person?.name)} · NIS ${esc(nis)} · ${esc(person?.kelas)}</p><p>Hadir ${st.hadir} | Sakit ${st.sakit} | Izin ${st.izin} | Alpa ${st.alpa} | ${st.percentage}%</p><h3>Akademik</h3>${rr.map(x=>`<h4>${esc(x.semester)} · ${fmt(rowAvg(x))}</h4><p>${Object.entries(x.scores||{}).sort(([a],[b])=>compareSubjects(a,b)).map(([k,v])=>`${esc(subjectLabel(k))}: ${esc(v)}`).join(' · ')}</p>`).join('')}`}
 async function printReport(nis){
  if(!isAdmin()){showPage("studentDocuments");return;}
  if(!profile||(!isAdmin()&&String(profile.nis)!==String(nis)))return;
