@@ -1,7 +1,7 @@
 name: Firebase stable static regression
 on:
   push:
-    branches: [v23.11-firebase-stable, v23.12-academic-publishing, v23.12.3-admin-photo, v23.12.8-quota-guard, v23.13-firestore-efficiency]
+    branches: [v23.11-firebase-stable, v23.12-academic-publishing, v23.12.3-admin-photo, v23.12.8-quota-guard, v23.13-firestore-efficiency, v23.14-academic-smart-sync]
   pull_request:
     branches: [main]
 permissions:
@@ -14,7 +14,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tests/firebase-stable.test.cjs tests/academic-publishing.test.cjs tests/firestore-efficiency.test.cjs
+      - run: node --test tests/firebase-stable.test.cjs tests/academic-publishing.test.cjs tests/firestore-efficiency.test.cjs tests/academic-smart-sync.test.cjs
 
   firestore-rules:
     runs-on: ubuntu-latest
