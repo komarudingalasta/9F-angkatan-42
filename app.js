@@ -165,7 +165,7 @@ async function init(){
 }
 async function handleAuthState(user){
   helperRosterCache=null;adminHistoryReady=false;adminHistoryPending=null;recapPending.clear();recapGeneration++;
-  academicPreviewRead=null;academicPreviewGeneration++;academicImportPlan=null;
+  academicPreviewRead=null;academicPreviewGeneration++;academicImportPlan=null;adminDraftRows=[];adminDraftGeneration++;
   awardsUI.reset();
   if(currentUser && currentUser.uid!==user?.uid){try{sessionStorage.removeItem('pakkom-att-v1:'+currentUser.uid)}catch{}}
   currentUser=user;celebrationState=null;$("celebrationDialog").close();studentAwards=null;studentAwardPending=null;studentPhoto=null;delete $("app").dataset.studentTheme;$("studentAvatar").classList.add("hidden");$("studentAvatar").replaceChildren();$("profileAvatar").replaceChildren();$("studentLogoutDialog").close();
@@ -190,6 +190,8 @@ async function handleAuthState(user){
     $("app").inert=true; showApp();
     
     await loadRoleData(null,isAdmin());
+    if(currentUser?.uid!==user.uid)return;
+    if(isAdmin())try{await refreshAcademicDrafts()}catch(e){console.warn("Sinkronisasi draft",e);msg("gradeImportMessage","Draft belum tersinkronisasi: "+e.message,"error")}
     if(currentUser?.uid!==user.uid)return;
     await loadCalendar();
     if(currentUser?.uid!==user.uid)return;
@@ -397,7 +399,7 @@ function renderAdminTrend(){
 
 /* ADMIN ACADEMIC */
 function renderAdminAcademic(){
-  const classes=unique(records.map(r=>r.kelas)).sort(),sems=unique(records.map(r=>r.semester)).sort((a,b)=>semesterRank(a)-semesterRank(b));
+  const view=adminAcademicRows();const classes=unique(view.map(r=>r.kelas)).sort(),sems=unique(view.map(r=>r.semester)).sort((a,b)=>semesterRank(a)-semesterRank(b));
   fillSelect("academicClassFilter",classes,"Semua kelas");fillSelect("academicSemesterFilter",sems,"Semua semester");
   if(activeTab("academicTabs")==="academicTablePanel")renderAcademicTable();if(activeTab("academicTabs")==="academicSubjectsPanel")renderSubjects();
 }
@@ -408,7 +410,7 @@ function fillSelect(id,vals,first){
 }
 function renderAcademicTable(){
   const cls=$("academicClassFilter").value,sem=$("academicSemesterFilter").value,q=$("academicSearch").value.trim().toLowerCase();
-  const rows=records.filter(r=>(!cls||r.kelas===cls)&&(!sem||String(r.semester)===sem)&&(!q||`${r.nama} ${r.nis}`.toLowerCase().includes(q)))
+  const rows=adminAcademicRows().filter(r=>(!cls||r.kelas===cls)&&(!sem||String(r.semester)===sem)&&(!q||`${r.nama} ${r.nis}`.toLowerCase().includes(q)))
     .sort((a,b)=>(a.kelas||"").localeCompare(b.kelas||"")||(a.nama||"").localeCompare(b.nama||""));
   $("academicTableBody").innerHTML=rows.map(r=>`<tr><td>${esc(r.nis)}</td><td>${esc(r.nama)}</td><td>${esc(r.kelas)}</td><td>${esc(r.semester)}</td><td>${fmt(rowAvg(r))}</td><td><div class="row-actions"><button class="btn ghost compact" type="button" data-grade-edit="${esc(r.id)}">Edit</button><button class="btn danger compact" type="button" data-grade-delete="${esc(r.id)}">Hapus</button></div></td></tr>`).join("")||'<tr><td colspan="6">Belum ada data.</td></tr>';
 }
@@ -540,7 +542,7 @@ $("gradeFile").addEventListener("change",async()=>{
 $("gradeImportMode").addEventListener("change",()=>previewAcademicImport().catch(e=>msg("gradeImportMessage",e.message,"error")));
 $("saveGradeImportBtn").addEventListener("click",async()=>{
   if(!isAdmin()||academicImportBusy||!academicImportPlan?.rows.length)return;
-  const snapshot=academicImportPlan,plan=snapshot.rows;
+  const actor=currentUser.uid,snapshot=academicImportPlan,plan=snapshot.rows;
   if(plan.length>499)return msg("gradeImportMessage","Maksimum 499 baris per impor.","error");
   if(!confirm("Simpan "+plan.length+" perubahan sebagai draft? "+plan.filter(r=>r.deleted).length+" baris ditandai hapus. Nilai siswa tidak berubah."))return;
   $("saveGradeImportBtn").disabled=true;
@@ -553,7 +555,9 @@ $("saveGradeImportBtn").addEventListener("click",async()=>{
       }
       for(const {id,...row} of plan)tx.set(db.collection("academicDrafts").doc(id),{...row,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
     });academicImportPlan=null;academicPreviewRead=null;
+    if(currentUser?.uid!==actor||!isAdmin())return;
     msg("gradeImportMessage",plan.length+" draft tersimpan. Belum dipublikasikan.","success");
+    try{await refreshAcademicDrafts()}catch(e){msg("gradeImportMessage","Draft tersimpan, sinkronisasi tampilan belum berhasil: "+e.message,"error")}
   }catch(e){academicPreviewRead=null;msg("gradeImportMessage",e.message,"error");academicImportPlan=null;$("saveGradeImportBtn").disabled=true}finally{academicImportBusy=false}
 });
 
@@ -566,13 +570,17 @@ function projectAcademicDrafts(official,drafts){
  }
  return [...rows.values()];
 }
+let adminDraftRows=[],adminDraftGeneration=0;
+function adminAcademicRows(){return isAdmin()?projectAcademicDrafts(records,adminDraftRows):records;}
 let academicPublishingBusy=false;
 async function refreshAcademicDrafts(){
  if(!isAdmin())return;
- const uid=currentUser.uid;
+ const uid=currentUser.uid,generation=++adminDraftGeneration;
  if(Date.now()<quotaPauseUntil)throw Error("Kuota Firestore terlampaui. Tunggu reset.");
  let snap;try{snap=await db.collection("academicDrafts").get({source:"server"});}catch(e){if(e.code==="resource-exhausted")quotaPauseUntil=Date.now()+300000;throw e;}
- if(currentUser?.uid!==uid||!isAdmin())return;
+ if(currentUser?.uid!==uid||!isAdmin()||generation!==adminDraftGeneration)return;
+ adminDraftRows=snap.docs.map(d=>({...d.data(),id:d.id}));
+ pageCache.clear();renderAdminAcademic();
  const groups=new Map();
  for(const d of snap.docs){const r=d.data(),key=JSON.stringify([r.kelas,r.semester]);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(d);}
  $("academicDraftList").replaceChildren();
@@ -704,7 +712,7 @@ $("academicTableBody").addEventListener("click",async e=>{
   const edit=e.target.closest("[data-grade-edit]");
   const del=e.target.closest("[data-grade-delete]");
   if(edit){
-    const r=records.find(x=>x.id===edit.dataset.gradeEdit);
+    const r=adminAcademicRows().find(x=>x.id===edit.dataset.gradeEdit);
     if(!r)return;
     if(!isAdmin())return;
     const draft=await db.collection("academicDrafts").doc(r.id).get({source:"server"}).catch(err=>{alert(err.message);return null});
@@ -720,7 +728,7 @@ $("academicTableBody").addEventListener("click",async e=>{
     return;
   }
   if(del){
-    const r=records.find(x=>x.id===del.dataset.gradeDelete);
+    const r=adminAcademicRows().find(x=>x.id===del.dataset.gradeDelete);
     if(!r)return;
     if(!confirm(`Hapus nilai ${r.nama||r.nis} untuk Semester ${r.semester}?\\n\\nAkun siswa dan semester lainnya tidak akan dihapus.`))return;
     try{
@@ -734,7 +742,7 @@ $("academicTableBody").addEventListener("click",async e=>{
 
 $("closeGradeEditBtn").addEventListener("click",()=>$("gradeEditModal").classList.add("hidden"));
 $("saveGradeEditBtn").addEventListener("click",async()=>{
-  const r=records.find(x=>x.id===editingGradeId);if(!r)return;
+  const r=adminAcademicRows().find(x=>x.id===editingGradeId);if(!r)return;
   if(!isAdmin()||!editingGradeBase)return;
   const scores={...editingGradeBase.scores};let invalid=false;
   $("gradeEditFields").querySelectorAll("[data-grade-key]").forEach(inp=>{
