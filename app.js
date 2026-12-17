@@ -60,7 +60,7 @@ const ICONS={house:'<path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><p
 function icon(name){return `<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]||ICONS.menu}</svg>`}
 document.querySelectorAll('[data-icon]').forEach(e=>e.innerHTML=icon(e.dataset.icon));
 function dateID(d=today()){return /^\d{4}-\d{2}-\d{2}$/.test(d)?new Intl.DateTimeFormat('id-ID',{dateStyle:'full',timeZone:'Asia/Jakarta'}).format(new Date(d+'T12:00:00+07:00')):String(d||'')}
-const NAV_ADMIN=[['adminDashboard','house','Beranda','Beranda',''],['adminAcademic','users','Siswa','Siswa','Nilai dan profil siswa'],['adminAttendance','calendar','Kehadiran','Kehadiran','Absensi, pengajuan, dan rekap'],['adminSettings','menu','Lainnya','Lainnya','Pengaturan dan pemeliharaan']];
+const NAV_ADMIN=[['adminDashboard','house','Beranda','Beranda',''],['adminAcademic','users','Siswa','Siswa','Nilai dan profil siswa'],['adminAttendance','calendar','Kehadiran','Kehadiran','Absensi, pengajuan, dan rekap'],['adminReports','book','Laporan','Laporan','Smart Report Center'],['adminSettings','menu','Lainnya','Lainnya','Pengaturan dan pemeliharaan']];
 const NAV_STUDENT=[['studentHome','house','Beranda','Beranda',''],['studentAcademic','book','Akademik','Akademik',''],['studentAttendance','calendar','Kehadiran','Kehadiran','']];
 const THEMES={ocean:'Ocean Blue',gold:'Golden Scholar',emerald:'Emerald Star',purple:'Purple Rise',elite:'Midnight Elite'};
 let studentAwards=null,studentAwardPending=null,studentPhoto=null;
@@ -116,12 +116,14 @@ async function showPage(page){
   if((isAdmin()&&!page.startsWith("admin"))||(!isAdmin()&&!page.startsWith("student")))return;
   document.querySelectorAll(".page").forEach(p=>p.classList.toggle("hidden",p!==el));
   awardsUI.reset();
+  if(activePage==="adminReports"&&page!=="adminReports")$("reportCenterBody").replaceChildren();
   activePage=page;subPage="";openSub("");window.scrollTo(0,0);
   el.classList.remove("hidden"); setActiveNav(page);
   const nav=(isAdmin()?NAV_ADMIN:NAV_STUDENT).find(x=>x[0]===page);
   if(page==="studentHelper"){$("pageTitle").textContent="Isi Kehadiran";$("pageSubtitle").textContent=""} if(nav){$("pageTitle").textContent=nav[3];$("pageSubtitle").textContent=nav[4]}
   if((isAdmin()&&!page.startsWith("admin"))||(!isAdmin()&&!page.startsWith("student"))){el.classList.add("hidden");return;}
   if(page==="adminDashboard")cachedRender(page,renderAdminDashboard);
+  if(page==="adminReports")$('smartReportCenter').click();
   
   
   
@@ -1744,14 +1746,15 @@ $('smartCalendar').addEventListener('click',async e=>{const b=e.target.closest('
 
 $('smartReportCenter').onclick=async()=>{
  if(!isAdmin())return;
+ if(activePage!=='adminReports'){showPage('adminReports');return;}
  const uid=currentUser.uid, allowed=()=>isAdmin()&&currentUser?.uid===uid;
  try{
  await ensureAdminHistory();
- if(!allowed())return;
+ if(!allowed()||activePage!=='adminReports')return;
  const roster=activeRoster(), rows=adminAcademicRows();
  const classes=[...new Set(roster.map(r=>String(r.kelas||'')).filter(Boolean))].sort();
- dialog('<h3>Smart Report Center</h3><p class="muted">PDF A4 · Pengaturan kelas</p><label>Kelas<select id="srcClass">'+classes.map(c=>'<option>'+esc(c)+'</option>').join('')+'</select></label><label>Semester<select id="srcSemester">'+[1,2,3,4,5,6].map(n=>'<option value="'+n+'">Sem '+n+'</option>').join('')+'</select></label><label>Kehadiran mulai<input id="srcFrom" type="date"></label><label>Kehadiran sampai<input id="srcTo" type="date"></label><label>Tanggal dokumen<input id="srcDate" type="date"></label><button class="btn primary" id="srcGenerate">Generate laporan kelas</button><p id="srcProgress" role="status"></p><button class="btn ghost" id="srcCombined" disabled>Unduh PDF gabungan</button><button class="btn ghost" id="srcZip" disabled>Unduh ZIP per siswa</button><p id="srcBulkStatus" role="status"></p><button class="btn primary" id="srcPublish" disabled>Publikasikan laporan kelas</button><label>Cari siswa<input id="srcSearch" type="search" placeholder="Nama atau NIS"></label><p id="srcCount" role="status"></p><div id="srcList" class="history-list"></div>');
- const root=$('srcList'), live=()=>allowed()&&root.isConnected&&$('v23Dialog').open;
+ $('reportCenterBody').innerHTML=('<h3>Smart Report Center</h3><p class="muted">PDF A4 · Pengaturan kelas</p><label>Kelas<select id="srcClass">'+classes.map(c=>'<option>'+esc(c)+'</option>').join('')+'</select></label><label>Semester<select id="srcSemester">'+[1,2,3,4,5,6].map(n=>'<option value="'+n+'">Sem '+n+'</option>').join('')+'</select></label><label>Kehadiran mulai<input id="srcFrom" type="date"></label><label>Kehadiran sampai<input id="srcTo" type="date"></label><label>Tanggal dokumen<input id="srcDate" type="date"></label><button class="btn primary" id="srcGenerate">Generate laporan kelas</button><p id="srcProgress" role="status"></p><button class="btn ghost" id="srcCombined" disabled>Unduh PDF gabungan</button><button class="btn ghost" id="srcZip" disabled>Unduh ZIP per siswa</button><p id="srcBulkStatus" role="status"></p><button class="btn primary" id="srcPublish" disabled>Publikasikan laporan kelas</button><label>Cari siswa<input id="srcSearch" type="search" placeholder="Nama atau NIS"></label><p id="srcCount" role="status"></p><div id="srcList" class="history-list"></div>');
+ const root=$('srcList'), live=()=>allowed()&&root.isConnected&&activePage==='adminReports'&&$('srcList')===root;
  const settings=['srcClass','srcSemester','srcFrom','srcTo','srcDate'];
  const results=new Map();let busy=false;
  $('srcSemester').value=String(Math.max(1,...rows.map(r=>semesterRank(r.semester)).filter(n=>n>=1&&n<=6)));
@@ -1788,7 +1791,7 @@ $('smartReportCenter').onclick=async()=>{
  }
  for(const id of settings)$(id).onchange=()=>{results.clear();$('srcProgress').textContent='Pengaturan berubah. Generate kembali.';render();};
  $('srcSearch').oninput=render;
- $('v23Dialog').addEventListener('close',()=>results.clear(),{once:true});
+
  async function generate(targets){
  if(busy||!live())return;
  const start=$('srcFrom').value,end=$('srcTo').value,documentDate=$('srcDate').value;
