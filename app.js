@@ -168,7 +168,7 @@ async function handleAuthState(user){
   academicPreviewRead=null;academicPreviewGeneration++;academicImportPlan=null;adminDraftRows=[];adminDraftGeneration++;adminDraftReady=false;
   awardsUI.reset();
   if(currentUser && currentUser.uid!==user?.uid){try{sessionStorage.removeItem('pakkom-att-v1:'+currentUser.uid)}catch{}}
-  currentUser=user;celebrationState=null;$("celebrationDialog").close();studentAwards=null;studentAwardPending=null;studentPhoto=null;delete $("app").dataset.studentTheme;$("studentAvatar").classList.add("hidden");$("studentAvatar").replaceChildren();$("profileAvatar").replaceChildren();$("studentLogoutDialog").close();
+  currentUser=user;profile=null;celebrationState=null;$("celebrationDialog").close();studentAwards=null;studentAwardPending=null;studentPhoto=null;delete $("app").dataset.studentTheme;$("studentAvatar").classList.add("hidden");$("studentAvatar").replaceChildren();$("profileAvatar").replaceChildren();$("studentLogoutDialog").close();
   stopLive();
   pageCache.clear();chartKeys.clear();attendanceIndex=new WeakMap();activePage="";if(liveFrame)cancelAnimationFrame(liveFrame);liveFrame=0;Object.values(charts).forEach(c=>c.destroy());charts={};
   records=[];summaries=[];users=[];attendance=[];leaveRequests=[];classRoster=[];subjects=[];
@@ -589,8 +589,9 @@ let academicPublishingBusy=false;
 async function refreshAcademicDrafts(){
  if(!isAdmin())return;
  const uid=currentUser.uid,generation=++adminDraftGeneration;adminDraftReady=false;
- if(Date.now()<quotaPauseUntil)throw Error("Kuota Firestore terlampaui. Tunggu reset.");
- let snap;try{snap=await db.collection("academicDrafts").get({source:"server"});}catch(e){if(e.code==="resource-exhausted")quotaPauseUntil=Date.now()+300000;throw e;}
+ if($('academicSyncStatus'))$('academicSyncStatus').textContent='Memverifikasi status draft…';
+ if(Date.now()<quotaPauseUntil){if($('academicSyncStatus'))$('academicSyncStatus').textContent='Status draft belum terverifikasi — kuota Firestore';throw Error("Kuota Firestore terlampaui. Tunggu reset.");}
+ let snap;try{snap=await db.collection("academicDrafts").get({source:"server"});}catch(e){if(e.code==="resource-exhausted")quotaPauseUntil=Date.now()+300000;if(currentUser?.uid===uid&&generation===adminDraftGeneration&&$("academicSyncStatus"))$("academicSyncStatus").textContent="Status draft belum terverifikasi";throw e;}
  if(currentUser?.uid!==uid||!isAdmin()||generation!==adminDraftGeneration)return;
  adminDraftRows=snap.docs.map(d=>({...d.data(),id:d.id}));adminDraftReady=true;
  pageCache.clear();renderAdminAcademic();if(activePage==='adminDashboard')renderAdminDashboard();
