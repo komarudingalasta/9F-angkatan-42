@@ -1779,11 +1779,11 @@ $('smartReportCenter').onclick=async()=>{
  function render(){
  if(!live())return;
  $('srcRangeStatus').textContent='Perkembangan akademik · Semester '+rangeName();
- $('srcDraftStatus').textContent=!adminDraftReady?'Status nilai belum terverifikasi. Periksa status nilai.':draftBlocked()?'Ada draft terkait kelas dan semester ini. Selesaikan di menu Siswa.':'Nilai semester terpilih terverifikasi.';
- $('srcGenerate').disabled=busy||draftBlocked();$('srcVerifyDraft').disabled=busy;
+ $('srcDraftStatus').textContent=!adminDraftReady?'Status draft belum terverifikasi. PDF nilai resmi dapat dibuat; publikasi dikunci.':draftBlocked()?'Ada draft pada rentang ini. PDF menggunakan nilai resmi; publikasi dikunci.':'Nilai semester terpilih terverifikasi.';
+ $('srcGenerate').disabled=busy||!classRoster().some(r=>selectedRows(r).length);$('srcVerifyDraft').disabled=busy;
  const eligible=classRoster().filter(r=>selectedRows(r).length), readyCount=eligible.filter(r=>results.get(String(r.nis))?.blob).length, skipped=classRoster().length-eligible.length;
  const complete=eligible.length>0&&eligible.every(r=>results.get(String(r.nis))?.blob);
- $('srcCombined').disabled=$('srcZip').disabled=busy||!complete||draftBlocked();$('srcPublish').disabled=busy||!complete||draftBlocked();
+ $('srcCombined').disabled=$('srcZip').disabled=busy||!complete;$('srcPublish').disabled=busy||!complete||draftBlocked();
  $('srcBulkStatus').textContent=(complete?readyCount+' PDF siap diunduh.':readyCount+'/'+eligible.length+' PDF siap. Selesaikan generate siswa yang memiliki nilai.')+(skipped?' '+skipped+' siswa tanpa nilai tidak disertakan.':'');
  const q=$('srcSearch').value.trim().toLowerCase(),list=classRoster().filter(r=>[r.name,r.nis].some(v=>String(v||'').toLowerCase().includes(q)));
  $('srcCount').textContent=list.length+' siswa';root.replaceChildren();
@@ -1793,14 +1793,14 @@ $('smartReportCenter').onclick=async()=>{
  const status=document.createElement('p');status.className='muted';
  const ready=selectedRows(r).length>0, result=results.get(String(r.nis));
  item.dataset.ready=String(!!result?.blob);status.textContent=result?.blob?'PDF siap':result?.error?'Gagal: '+result.error:ready?'Nilai tersedia':'Nilai belum tersedia';
- const b=document.createElement('button');b.type='button';b.className='btn primary';b.textContent=result?.blob?'Unduh PDF':'Buka laporan';b.disabled=busy||!ready||draftBlocked();
- b.onclick=()=>{if(!live()||draftBlocked())return;if(!result?.blob){printReport(r.nis,hi(),lo());return;}saveBlob(result.blob,fileName(r));};
+ const b=document.createElement('button');b.type='button';b.className='btn primary';b.textContent=result?.blob?'Unduh PDF':'Buka laporan';b.disabled=busy||!ready;
+ b.onclick=()=>{if(!live())return;if(!result?.blob){generate([r]);return;}saveBlob(result.blob,fileName(r));};
  item.append(title,status,b);
  if(result?.blob){
- const preview=document.createElement('button');preview.type='button';preview.className='btn ghost';preview.textContent='Lihat PDF';preview.disabled=busy||draftBlocked();
- preview.onclick=()=>{if(!live()||draftBlocked())return;const url=URL.createObjectURL(result.blob);const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener noreferrer';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);};item.append(preview);
+ const preview=document.createElement('button');preview.type='button';preview.className='btn ghost';preview.textContent='Lihat PDF';preview.disabled=busy;
+ preview.onclick=()=>{if(!live())return;const url=URL.createObjectURL(result.blob);const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener noreferrer';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);};item.append(preview);
  }
- if(ready){const retry=document.createElement('button');retry.type='button';retry.className='btn ghost';retry.textContent=result?'Generate ulang':'Generate PDF';retry.disabled=busy||draftBlocked();retry.onclick=()=>generate([r]);item.append(retry);}
+ if(ready){const retry=document.createElement('button');retry.type='button';retry.className='btn ghost';retry.textContent=result?'Generate ulang':'Generate PDF';retry.disabled=busy;retry.onclick=()=>generate([r]);item.append(retry);}
  root.append(item);
  }
  }
@@ -1813,13 +1813,13 @@ $('smartReportCenter').onclick=async()=>{
  if(!start||!end||start>end||!documentDate)return alert('Periode tidak valid.');
  const list=(targets||classRoster()).filter(r=>selectedRows(r).length);
  if(!list.length)return alert('Tidak ada nilai untuk semester ini.');
- if(draftBlocked())return alert('Selesaikan draft nilai sebelum generate kelas.');
+ 
  busy=true;if(!targets)results.clear();else for(const r of list)results.delete(String(r.nis));for(const id of [...settings,'srcGenerate'])$(id).disabled=true;render();
  let done=0,failed=0;
  try{
  const identity=PakKomIdentity.snapshot(await PakKomIdentity.load(db,uid),true);
  for(const person of list){
- if(!live()||draftBlocked())break;
+ if(!live())break;
  const nis=String(person.nis);
  try{
  const all=attendanceForNis(nis).filter(x=>x.date>=start&&x.date<=end),st=attendanceStats(all),months={};
@@ -1828,11 +1828,11 @@ $('smartReportCenter').onclick=async()=>{
  let photo=null;const owner=users.find(u=>String(u.nis)===nis)?.uid;
  if(owner)try{photo=(await db.collection('studentPhotos').doc(owner).get()).data()?.photo||null;}catch(e){}
  if(!live())break;
- const freshRows=records.filter(x=>String(x.nis)===nis&&inRange(semesterRank(x.semester)));if(!freshRows.length)throw Error('Nilai tidak tersedia');if(draftBlocked())throw Error('Draft nilai belum selesai');
+ const freshRows=records.filter(x=>String(x.nis)===nis&&inRange(semesterRank(x.semester)));if(!freshRows.length)throw Error('Nilai tidak tersedia');
  const positions=reportPositions(nis,freshRows,classRoster());
  const snapshot={nis,positions,person:{name:String(person.name||nis),kelas:String(person.kelas||'')},rows:freshRows.map(r=>({semester:r.semester,scores:r.scores||{}})),att:{...st,expected:Math.max(expected,st.total||0),months},documentDate,period:dateID(start)+' – '+dateID(end),identity,photo,semesterNumber:hi(),semesterStart:lo(),semesterEnd:hi()};
  const blob=await PakKomPDF.report({...snapshot,label:subjectLabel,preview:true});
- if(!live()||draftBlocked())break;
+ if(!live())break;
  results.set(nis,{blob,snapshot});done++;
  }catch(e){if(!live())break;results.set(nis,{error:e.message||'PDF gagal'});failed++;}
  $('srcProgress').textContent=done+' berhasil · '+failed+' gagal · '+(done+failed)+'/'+list.length;render();
@@ -1843,13 +1843,13 @@ $('smartReportCenter').onclick=async()=>{
  async function bulk(kind){
  if(busy||!live())return;
  const list=classRoster().filter(r=>selectedRows(r).length);if(!list.length||!list.every(r=>results.get(String(r.nis))?.blob))return;
- if(draftBlocked())return alert('Selesaikan draft nilai terlebih dahulu.');
+ 
  busy=true;for(const id of [...settings,'srcGenerate'])$(id).disabled=true;render();
  try{
  const prefix='Laporan-'+safeName($('srcClass').value)+'-Sem-'+rangeName();
  const entries=list.map(r=>({name:fileName(r),blob:results.get(String(r.nis)).blob}));
  const blob=await window.PakKomBulkReports.build(kind,entries,live);
- if(live()&&!draftBlocked())saveBlob(blob,prefix+(kind==='zip'?'.zip':'.pdf'));
+ if(live())saveBlob(blob,prefix+(kind==='zip'?'.zip':'.pdf'));
  }catch(e){if(live())alert(e.message);}
  finally{busy=false;if(live()){for(const id of [...settings,'srcGenerate'])$(id).disabled=false;render();}}
  }
