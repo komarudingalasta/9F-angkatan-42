@@ -107,6 +107,7 @@ function showPage(page){
   if((isAdmin()&&!page.startsWith("admin"))||(!isAdmin()&&!page.startsWith("student")))return;
   document.querySelectorAll(".page").forEach(p=>p.classList.toggle("hidden",p!==el));
   awardsUI.reset();
+  academicPreviewRead=null;academicImportPlan=null;academicPreviewGeneration++;
   activePage=page;subPage="";openSub("");window.scrollTo(0,0);
   el.classList.remove("hidden"); setActiveNav(page);
   const nav=(isAdmin()?NAV_ADMIN:NAV_STUDENT).find(x=>x[0]===page);
@@ -166,6 +167,7 @@ async function handleAuthState(user){
   if(!user){profile=null;showLogin();return}
   try{
     msg("loginMessage","Login berhasil. Memuat profil…");
+    if(Date.now()<quotaPauseUntil)throw Error("Kuota Firestore terlampaui. Tunggu sebelum mencoba lagi.");
     const snap=await db.collection("users").doc(user.uid).get();
     if(!snap.exists)throw new Error("Profil akses belum tersedia di Firestore.");
     profile={uid:user.uid,...snap.data()};
@@ -177,7 +179,9 @@ async function handleAuthState(user){
     $("systemNotice").innerHTML='<div class="loading-shell"><div class="loading-mark">PakKom</div><b>Student Analytics</b><div class="loading-track"></div><small>Menyiapkan ruang kerja…</small></div>';
     $("app").inert=true; showApp();
     
-    await Promise.all([loadRoleData(),loadCalendar()]);
+    await loadRoleData();
+    if(currentUser?.uid!==user.uid)return;
+    await loadCalendar();
     if(currentUser?.uid!==user.uid)return;
     $("app").inert=false;
     $("systemNotice").textContent="";
@@ -188,6 +192,7 @@ async function handleAuthState(user){
   }catch(e){
     if(currentUser?.uid!==user.uid)return;
     $("app").inert=false;
+    if(e.code==="resource-exhausted")quotaPauseUntil=Date.now()+300000;
     console.error(e);msg("loginMessage","Gagal memuat akun: "+e.message,"error");
     try{await auth.signOut()}catch(_){}
   }
@@ -240,7 +245,7 @@ async function fetchCollection(label, queryRef){
         : {id:d.id,...data};
     });
   }catch(e){
-    if(e.code==="resource-exhausted")quotaPauseUntil=Date.now()+60000;
+    if(e.code==="resource-exhausted")quotaPauseUntil=Date.now()+300000;
     console.error("Firestore access failed:",label,e);
     const err=new Error(`Akses Firestore ditolak pada ${label}: ${e.message}`);
     err.code=e.code; throw err;
@@ -255,7 +260,11 @@ async function loadRoleData(only=null){
   const uid=currentUser?.uid, admin=isAdmin(), nis=String(profile?.nis||"");
   const permitted=admin?["records","studentSummaries","users","attendance","leaveRequests","classRoster","subjects"]:["records","studentSummaries","attendance","leaveRequests"];
   const names=only?permitted.filter(n=>only.includes(n)):permitted;
-  const results=await Promise.all(names.map(name=>!admin&&name==="attendance"?loadOwnAttendance(uid,nis,!only):fetchCollection(name,admin?db.collection(name):db.collection(name).where("nis","==",nis))));
+  const results=[];
+  for(const name of names){
+    if(currentUser?.uid!==uid)throw Error("Sesi akun berubah.");
+    results.push(await (!admin&&name==="attendance"?loadOwnAttendance(uid,nis,!only):fetchCollection(name,admin?db.collection(name):db.collection(name).where("nis","==",nis))));
+  }
   if(currentUser?.uid!==uid)throw new Error("Sesi akun berubah.");
   const data=Object.fromEntries(names.map((name,i)=>[name,results[i]]));
   if(data.records)records=data.records;if(data.studentSummaries)summaries=data.studentSummaries;if(data.attendance)attendance=data.attendance;if(data.leaveRequests)leaveRequests=data.leaveRequests;
