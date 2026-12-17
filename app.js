@@ -1672,7 +1672,7 @@ async function printReport(nis,selectedSemester,firstSemester){
  if(!profile||(!isAdmin()&&String(profile.nis)!==String(nis)))return;
  const person=isAdmin()?activeRoster().find(x=>String(x.nis)===String(nis)):profile;
  const rows=records.filter(x=>String(x.nis)===String(nis)).sort((a,b)=>semesterRank(a.semester)-semesterRank(b.semester));
- const draftInRange=(lo,hi)=>!adminDraftReady||adminDraftRows.some(r=>String(r.nis)===String(nis)&&(!Number.isFinite(semesterRank(r.semester))||(semesterRank(r.semester)>=lo&&semesterRank(r.semester)<=hi)));
+ const draftInRange=(lo,hi)=>!adminDraftReady||adminDraftRows.some(r=>String(r.nis)===String(nis)&&(!semesterRank(r.semester)||(semesterRank(r.semester)>=lo&&semesterRank(r.semester)<=hi)));
  const all=attendanceForNis(nis), dates=all.map(x=>x.date).sort();
  const reportAtt=(start,end)=>{const a=all.filter(x=>x.date>=start&&x.date<=end), st=attendanceStats(a), expected=new Set(finalAttendanceRows().filter(x=>x.kelas===person?.kelas&&x.date>=start&&x.date<=end).map(x=>x.date));const months={};for(const x of a){const k=x.date.slice(0,7);const m=months[k]|| (months[k]={total:0,hadir:0});m.total++;if(x.status==='Hadir')m.hadir++;}return {...st,expected:Math.max(expected.size,st.total||0),months};};
  const w=window.open('','_blank');if(!w)return alert('Izinkan pop-up untuk mencetak.');
@@ -1770,7 +1770,7 @@ $('smartReportCenter').onclick=async()=>{
  $('srcFrom').value=dates[0]||today();$('srcTo').value=dates.at(-1)||today();$('srcDate').value=today();
  const classRoster=()=>roster.filter(r=>String(r.kelas)===$('srcClass').value);
  const lo=()=>Number($('srcSemesterStart').value),hi=()=>Number($('srcSemester').value),inRange=n=>n>=lo()&&n<=hi(),rangeName=()=>lo()===hi()?String(hi()):lo()+'-'+hi();
- const draftBlocked=()=>!adminDraftReady||adminDraftRows.some(d=>(!Number.isFinite(semesterRank(d.semester))||inRange(semesterRank(d.semester)))&&(String(d.kelas||'')===$('srcClass').value||classRoster().some(r=>String(r.nis)===String(d.nis))||!d.kelas));
+ const draftBlocked=()=>!adminDraftReady||adminDraftRows.some(d=>(!semesterRank(d.semester)||inRange(semesterRank(d.semester)))&&(String(d.kelas||'')===$('srcClass').value||classRoster().some(r=>String(r.nis)===String(d.nis))||!d.kelas));
  const selectedRows=r=>records.filter(x=>String(x.nis)===String(r.nis)&&inRange(semesterRank(x.semester)));
  const safeName=v=>String(v||'').replace(/[^a-zA-Z0-9_-]+/g,'-').slice(0,80);
  const fileName=r=>'Laporan-'+safeName(r.name)+'-'+safeName(r.nis)+'-Sem-'+rangeName()+'.pdf';
@@ -1828,7 +1828,8 @@ $('smartReportCenter').onclick=async()=>{
  if(owner)try{photo=(await db.collection('studentPhotos').doc(owner).get()).data()?.photo||null;}catch(e){}
  if(!live())break;
  const freshRows=records.filter(x=>String(x.nis)===nis&&inRange(semesterRank(x.semester)));if(!freshRows.length)throw Error('Nilai tidak tersedia');if(draftBlocked())throw Error('Draft nilai belum selesai');
- const snapshot={nis,person:{name:String(person.name||nis),kelas:String(person.kelas||'')},rows:freshRows.map(r=>({semester:r.semester,scores:r.scores||{}})),att:{...st,expected:Math.max(expected,st.total||0),months},documentDate,period:dateID(start)+' – '+dateID(end),identity,photo,semesterNumber:hi(),semesterStart:lo(),semesterEnd:hi()};
+ const positions=freshRows.map(r=>{const peers=classRoster().map(peer=>({nis:String(peer.nis),row:records.find(x=>String(x.nis)===String(peer.nis)&&semesterRank(x.semester)===semesterRank(r.semester))})).map(peer=>({nis:peer.nis,avg:rowAvg(peer.row)})).filter(peer=>Number.isFinite(peer.avg));const own=peers.find(peer=>peer.nis===nis);return {semester:semesterRank(r.semester),rank:own?1+peers.filter(peer=>peer.avg>own.avg).length:null,classSize:peers.length};});
+ const snapshot={nis,positions,person:{name:String(person.name||nis),kelas:String(person.kelas||'')},rows:freshRows.map(r=>({semester:r.semester,scores:r.scores||{}})),att:{...st,expected:Math.max(expected,st.total||0),months},documentDate,period:dateID(start)+' – '+dateID(end),identity,photo,semesterNumber:hi(),semesterStart:lo(),semesterEnd:hi()};
  const blob=await PakKomPDF.report({...snapshot,label:subjectLabel,preview:true});
  if(!live()||draftBlocked())break;
  results.set(nis,{blob,snapshot});done++;
