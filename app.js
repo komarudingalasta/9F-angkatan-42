@@ -416,7 +416,7 @@ function renderAcademicTable(){
 }
 ["academicClassFilter","academicSemesterFilter","academicSearch"].forEach(id=>$(id).addEventListener(id==="academicSearch"?"input":"change",renderAcademicTable));
 function renderSubjects(){
-  const keys=scoreKeys(records);$("subjectList").innerHTML=keys.map(k=>`<span class="chip">${esc(subjectLabel(k))}</span>`).join("")||'<span class="muted">Belum ada mata pelajaran.</span>';
+  const keys=scoreKeys(adminAcademicRows());$("subjectList").innerHTML=keys.map(k=>`<span class="chip">${esc(subjectLabel(k))}</span>`).join("")||'<span class="muted">Belum ada mata pelajaran.</span>';
 }
 let excelPromise=null;
 function ensureExcel(){
@@ -508,7 +508,7 @@ $("downloadGradeTemplateBtn").onclick=async()=>{
  const semester=$("gradeTemplateSemester").value;
  const roster=activeRoster().filter(x=>x.nis&&x.name&&x.kelas);
  if(!roster.length)throw Error("Daftar siswa belum tersedia.");
- const keys=scoreKeys(records);
+ const keys=scoreKeys(adminAcademicRows());
  if(!keys.length)throw Error("Belum ada mata pelajaran pada data nilai.");
  await ensureExcel();
  if(!isAdmin()||currentUser.uid!==uid)return;
@@ -610,6 +610,7 @@ async function discardAcademicDrafts(docs){
    if(fresh.some((d,i)=>academicSnapshotKey(d)!==academicSnapshotKey(docs[i])))throw Error("Draft berubah. Muat ulang daftar.");
    fresh.forEach(d=>tx.delete(d.ref));
  });
+ academicPreviewRead=null;
 }
 async function publishAcademicDrafts(docs,cls,sem){
  if(!isAdmin()||!confirm("Publikasikan "+docs.length+" perubahan untuk "+cls+" semester "+sem+"?"))return;
@@ -652,6 +653,7 @@ async function publishAcademicDrafts(docs,cls,sem){
  if(currentUser?.uid!==actor)return;
  academicPreviewRead=null;
  msg("gradeImportMessage","Nilai dan ringkasan berhasil dipublikasikan.","success");
+ adminDraftRows=adminDraftRows.filter(r=>!docs.some(d=>d.id===r.id));
  records=[...after.values()];
  summaries=[...summariesAfterPublication].map(([id,row])=>({id,...row}));
  pageCache.clear();renderAdminAcademic();renderAdminDashboard();
@@ -735,7 +737,9 @@ $("academicTableBody").addEventListener("click",async e=>{
       if(!isAdmin())return;
       const ref=db.collection("academicDrafts").doc(r.id);
       await db.runTransaction(async tx=>{const d=await tx.get(ref);const base=d.exists?d.data():r;tx.set(ref,{nis:base.nis,nama:base.nama,kelas:base.kelas,semester:base.semester,scores:{},deleted:true,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});});
+      academicPreviewRead=null;
       alert("Penghapusan disimpan sebagai draft. Nilai resmi belum berubah.");
+      try{await refreshAcademicDrafts()}catch(e){alert("Draft tersimpan, sinkronisasi belum berhasil: "+e.message)}
     }catch(err){alert("Gagal menghapus nilai: "+err.message)}
   }
 });
@@ -754,8 +758,10 @@ $("saveGradeEditBtn").addEventListener("click",async()=>{
   try{
     const ref=db.collection("academicDrafts").doc(r.id),base=editingGradeBase;
     await db.runTransaction(async tx=>{const d=await tx.get(ref);if(academicSnapshotKey(d)!==editingGradeDraftKey)throw Error("Draft berubah. Buka ulang editor.");tx.set(ref,{nis:base.nis,nama:base.nama,kelas:base.kelas,semester:base.semester,scores,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});});
+    academicPreviewRead=null;
     alert("Revisi tersimpan sebagai draft. Nilai resmi belum berubah.");
     $("gradeEditModal").classList.add("hidden");
+    try{await refreshAcademicDrafts()}catch(e){alert("Draft tersimpan, sinkronisasi belum berhasil: "+e.message)}
   }catch(err){msg("gradeEditMessage","Gagal menyimpan: "+err.message,"error")}
   finally{$("saveGradeEditBtn").disabled=false}
 });
