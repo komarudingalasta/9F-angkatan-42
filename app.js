@@ -155,6 +155,9 @@ async function init(){
   }
 }
 async function handleAuthState(user){
+  $("offlineAdminWorkspace")?.remove();
+  academicPreviewRead=null;academicImportPlan=null;academicPreviewGeneration++;gradeImportRows=[];localQueueSelection=null;
+  profile=null;let verifiedAdmin=false;
   awardsUI.reset();
   if(currentUser && currentUser.uid!==user?.uid){try{sessionStorage.removeItem('pakkom-att-v1:'+currentUser.uid)}catch{}}
   currentUser=user;celebrationState=null;$("celebrationDialog").close();studentAwards=null;studentAwardPending=null;studentPhoto=null;delete $("app").dataset.studentTheme;$("studentAvatar").classList.add("hidden");$("studentAvatar").replaceChildren();$("profileAvatar").replaceChildren();$("studentLogoutDialog").close();
@@ -167,10 +170,10 @@ async function handleAuthState(user){
   try{
     msg("loginMessage","Login berhasil. Memuat profil…");
     if(Date.now()<quotaPauseUntil)throw Error("Kuota Firestore terlampaui. Tunggu sebelum mencoba lagi.");
-    const snap=await db.collection("users").doc(user.uid).get();
+    const snap=await db.collection("users").doc(user.uid).get({source:"server"});
     if(!snap.exists)throw new Error("Profil akses belum tersedia di Firestore.");
-    profile={uid:user.uid,...snap.data()};
     if(currentUser?.uid!==user.uid)return;
+    profile={...snap.data(),uid:user.uid};verifiedAdmin=isAdmin();
     document.querySelectorAll(".page").forEach(p=>p.classList.add("hidden"));
     $("sidebarUserName").textContent=profile.name||"Akun";
     $("sidebarRole").textContent=isAdmin()?"Administrator":"Siswa";
@@ -192,10 +195,28 @@ async function handleAuthState(user){
     if(currentUser?.uid!==user.uid)return;
     $("app").inert=false;
     if(e.code==="resource-exhausted")quotaPauseUntil=Date.now()+300000;
+    if(verifiedAdmin&&e.code==="resource-exhausted"){showOfflineAdminWorkspace(user.uid);return;}
     console.error(e);msg("loginMessage","Gagal memuat akun: "+e.message,"error");
     try{await auth.signOut()}catch(_){}
   }
 }
+
+function showOfflineAdminWorkspace(uid){
+ if(currentUser?.uid!==uid||!isAdmin())return;
+ $("app").classList.add("hidden");$("loginScreen").classList.add("hidden");hideBoot();
+ const panel=document.createElement("section");panel.id="offlineAdminWorkspace";panel.className="academic-version-card";panel.style.cssText="max-width:600px;margin:24px auto;padding:20px";
+ const heading=document.createElement("h2");heading.textContent="Ruang kerja lokal admin";
+ const note=document.createElement("p");note.textContent="Profil admin terverifikasi, tetapi kuota database habis. Hanya backup lokal tersedia; data resmi tidak dapat diubah.";
+ panel.append(heading,note);
+ const status=document.createElement("p");panel.append(status);
+ const button=(label,fn)=>{const b=document.createElement("button");b.type="button";b.className="btn ghost";b.textContent=label;b.onclick=async()=>{if(currentUser?.uid!==uid||!isAdmin())return;b.disabled=true;try{await fn()}catch(e){status.textContent=e.message}finally{b.disabled=false}};panel.append(b)};
+ button("Periksa antrean lokal",async()=>{const [draft,queue]=await Promise.all([localImportStore(uid,"get"),localImportStore(uid,"list")]);if(currentUser?.uid===uid)status.textContent=(draft?"1 draft manual":"0 draft manual")+" · "+(queue?.length||0)+" impor dalam antrean";});
+ button("Unduh semua backup lokal",async()=>{const [draft,queue]=await Promise.all([localImportStore(uid,"get"),localImportStore(uid,"list")]);if(currentUser?.uid!==uid||!confirm("Backup berisi data pribadi siswa. Simpan dengan aman."))return;const url=URL.createObjectURL(new Blob([JSON.stringify({format:"pakkom-local-backup-v1",draft,queue:queue||[]},null,2)],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="PakKom-backup-lokal.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});
+ button("Muat ulang setelah kuota pulih",()=>location.reload());
+ button("Keluar",()=>auth.signOut());
+ document.body.append(panel);
+}
+
 function applyRole(){
   $("sidebarUserName").textContent=profile?.name||profile?.email||"Akun";
   $("sidebarRole").textContent=isAdmin()?"Administrator":"Siswa";
