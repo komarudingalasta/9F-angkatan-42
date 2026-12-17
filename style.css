@@ -190,3 +190,18 @@ label{display:block;font-size:12px;font-weight:800;margin:14px 0 6px}input,selec
 
 /* Award date fields must not inherit checkbox dimensions. */
 .aw-card-head>div{flex:1;min-width:0}.aw-card-head label:has([data-aw-date]){display:block;margin-top:12px}.aw-card-head input[data-aw-date]{display:block;box-sizing:border-box;width:100%;min-width:0;max-width:240px;height:44px;min-height:44px;font-size:16px;overflow-wrap:normal}.aw-card-head input[type=checkbox]{width:24px;height:24px;flex:none}
+
+/* V23.15.1 dedicated report center, existing theme */
+.mobile-nav.admin{grid-template-columns:repeat(5,minmax(0,1fr))}
+#reportCenterBody{display:grid;gap:12px;min-width:0}
+#reportCenterBody h3,#reportCenterBody p{margin:0}
+.src-settings,.src-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.src-settings label{display:grid;gap:5px;min-width:0}
+.src-settings input,.src-settings select{width:100%;min-width:0;box-sizing:border-box;min-height:44px}
+#reportCenterBody .btn{min-height:44px;white-space:normal;min-width:0}
+#srcList{display:grid;gap:10px}
+#srcList .card{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0;min-width:0}
+#srcList .card strong,#srcList .card p{grid-column:1/-1;overflow-wrap:anywhere}
+#srcList .card[data-ready="true"] p{color:#23634e}
+@media(min-width:901px){#srcList{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.mobile-nav.admin .nav-btn{min-width:0;padding:8px 2px;font-size:10px}.mobile-nav.admin .nav-btn span{white-space:nowrap}}
