@@ -10,7 +10,7 @@ let gradeImportRows=[],attendanceImportRows=[],preparedPhoto=null;
 let charts={};
 const pageCache=new Map(), chartKeys=new Map();
 let activePage='', attendanceIndex=new WeakMap(), liveFrame=0;
-function pageKey(page){page=page.split(':')[0];const d=today();return page==='adminDashboard'?[records,users,classRoster,attendance,leaveRequests,d,calendarReady,schoolDays.get(d)]:page==='adminAcademic'?[records,subjects,classRoster,users]:page==='adminAttendance'?[attendance,leaveRequests,classRoster,users,d]:page==='adminSettings'?[users,classRoster]:page==='studentAcademic'?[records,summaries,attendance,leaveRequests,helperRows,d,calendarReady,schoolDays.get(d)]:[attendance,leaveRequests,d,calendarReady,schoolDays.get(d)];}
+function pageKey(page){page=page.split(':')[0];const d=today();return page==='adminDashboard'?[records,adminDraftRows,users,classRoster,attendance,leaveRequests,d,calendarReady,schoolDays.get(d)]:page==='adminAcademic'?[records,adminDraftRows,subjects,classRoster,users]:page==='adminAttendance'?[attendance,leaveRequests,classRoster,users,d]:page==='adminSettings'?[users,classRoster]:page==='studentAcademic'?[records,summaries,attendance,leaveRequests,helperRows,d,calendarReady,schoolDays.get(d)]:[attendance,leaveRequests,d,calendarReady,schoolDays.get(d)];}
 function cachedRender(page,fn){const key=pageKey(page),old=pageCache.get(page);if(old&&key.every((v,i)=>v===old[i]))return;fn();pageCache.set(page,key);}
 function activeTab(id){return $(id).querySelector('button.active')?.dataset.tab;}
 function renderAttendanceTab(){const tab=activeTab('attendanceTabs');if(tab==='attendanceTodayPanel')renderAttendanceToday();if(tab==='attendanceRequestsPanel')renderLeaveRequestsAdmin();if(tab==='attendanceRecapPanel')renderRecap();const n=leaveRequests.filter(x=>x.status==='Menunggu').length;$('requestBadge').textContent=n;$('requestBadge').classList.toggle('hidden',!n);}
@@ -299,7 +299,7 @@ function renderAdminDashboard(){
   $("dashboardDate").textContent=dateID();
   const students=studentProfiles();$("dashStudentCount").textContent=students.length;
   const latestByNis=new Map();
-  records.forEach(r=>{const n=String(r.nis);const old=latestByNis.get(n);if(!old||semesterRank(r.semester)>=semesterRank(old.semester))latestByNis.set(n,r)});
+  adminAcademicRows().forEach(r=>{const n=String(r.nis);const old=latestByNis.get(n);if(!old||semesterRank(r.semester)>=semesterRank(old.semester))latestByNis.set(n,r)});
   const avgs=[...latestByNis.values()].map(rowAvg).filter(Number.isFinite);
   $("dashAverage").textContent=avgs.length?fmt(avgs.reduce((a,b)=>a+b,0)/avgs.length):"—";
   const todayRows=attendanceForDate(today());
@@ -320,7 +320,7 @@ function dateDaysAgo(days){
 
 function renderAttentionList(){
   const roster=activeRoster(),from=dateDaysAgo(29),to=today(),byNis=new Map();
-  records.forEach(r=>{
+  adminAcademicRows().forEach(r=>{
     const n=String(r.nis);
     if(!byNis.has(n))byNis.set(n,[]);
     byNis.get(n).push(r);
@@ -390,8 +390,8 @@ function renderTodayAttendanceSummary(rows){
 }
 
 function renderAdminTrend(){
-  const semesters=unique(records.map(r=>r.semester)).sort((a,b)=>semesterRank(a)-semesterRank(b));
-  const vals=semesters.map(s=>{const rs=records.filter(r=>String(r.semester)===String(s));const a=rs.map(rowAvg).filter(Number.isFinite);return a.length?a.reduce((x,y)=>x+y,0)/a.length:null});
+  const view=adminAcademicRows();const semesters=unique(view.map(r=>r.semester)).sort((a,b)=>semesterRank(a)-semesterRank(b));
+  const vals=semesters.map(s=>{const rs=view.filter(r=>String(r.semester)===String(s));const a=rs.map(rowAvg).filter(Number.isFinite);return a.length?a.reduce((x,y)=>x+y,0)/a.length:null});
   const key=JSON.stringify([semesters,vals]);if(charts.admin&&chartKeys.get("admin")===key)return;chartKeys.set("admin",key);
   charts.admin?.destroy();const ctx=$("adminTrendChart");if(!ctx)return;
   charts.admin=new Chart(ctx,{type:"line",data:{labels:semesters,datasets:[{label:"Rata-rata kelas",data:vals,tension:.25}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{suggestedMin:0,suggestedMax:100}}}});
@@ -580,7 +580,7 @@ async function refreshAcademicDrafts(){
  let snap;try{snap=await db.collection("academicDrafts").get({source:"server"});}catch(e){if(e.code==="resource-exhausted")quotaPauseUntil=Date.now()+300000;throw e;}
  if(currentUser?.uid!==uid||!isAdmin()||generation!==adminDraftGeneration)return;
  adminDraftRows=snap.docs.map(d=>({...d.data(),id:d.id}));
- pageCache.clear();renderAdminAcademic();
+ pageCache.clear();renderAdminAcademic();if(activePage==='adminDashboard')renderAdminDashboard();
  const groups=new Map();
  for(const d of snap.docs){const r=d.data(),key=JSON.stringify([r.kelas,r.semester]);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(d);}
  $("academicDraftList").replaceChildren();
@@ -1634,7 +1634,7 @@ $('myPhoto').onchange=async()=>{
 $('removePhoto').onclick=async()=>{if(!isStudent())return;try{const uid=currentUser.uid;await db.collection('studentPhotos').doc(uid).delete();if(currentUser?.uid===uid){studentPhoto=null;renderAvatar();$('photoStatus').textContent='Foto dihapus.';}}catch(e){$('photoStatus').textContent=e.message;}};
 function renderV23Admin(){renderRoster();const st=attendanceStats(attendanceForDate(today()));$('v23AdminNotice').textContent=`Hadir ${st.hadir} · Sakit ${st.sakit} · Izin ${st.izin} · Alpa ${st.alpa} · Belum tercatat ${Math.max(0,activeRoster().length-st.total)} · ${leaveRequests.filter(x=>x.status==='Menunggu').length} pengajuan menunggu`;const el=$('v23StudentSelect'),old=el.value;el.innerHTML=activeRoster().map(x=>`<option value="${esc(x.nis)}">${esc(x.name)}</option>`).join('');if([...el.options].some(x=>x.value===old))el.value=old}
 function renderV23Student(){const st=attendanceStats(attendanceForNis(profile?.nis));$('v23StudentNotice').textContent=`Kehadiran ${st.percentage}% (${st.hadir}/${st.total} hari) · ${leaveRequests.filter(x=>x.status==='Disetujui').length} pengajuan disetujui · ${leaveRequests.filter(x=>x.status==='Menunggu').length} menunggu`}
-function report(nis){const st=attendanceStats(attendanceForNis(nis));const rr=records.filter(x=>String(x.nis)===String(nis));const person=isAdmin()?activeRoster().find(x=>String(x.nis)===String(nis)):profile;return `<h2>Laporan individual</h2><p>${esc(person?.name)} · NIS ${esc(nis)} · ${esc(person?.kelas)}</p><p>Hadir ${st.hadir} | Sakit ${st.sakit} | Izin ${st.izin} | Alpa ${st.alpa} | ${st.percentage}%</p><h3>Akademik</h3>${rr.map(x=>`<h4>${esc(x.semester)} · ${fmt(rowAvg(x))}</h4><p>${Object.entries(x.scores||{}).sort(([a],[b])=>compareSubjects(a,b)).map(([k,v])=>`${esc(subjectLabel(k))}: ${esc(v)}`).join(' · ')}</p>`).join('')}`}
+function report(nis){const st=attendanceStats(attendanceForNis(nis));const rr=adminAcademicRows().filter(x=>String(x.nis)===String(nis));const person=isAdmin()?activeRoster().find(x=>String(x.nis)===String(nis)):profile;return `<h2>Laporan individual</h2><p>${esc(person?.name)} · NIS ${esc(nis)} · ${esc(person?.kelas)}</p><p>Hadir ${st.hadir} | Sakit ${st.sakit} | Izin ${st.izin} | Alpa ${st.alpa} | ${st.percentage}%</p><h3>Akademik</h3>${rr.map(x=>`<h4>${esc(x.semester)} · ${fmt(rowAvg(x))}</h4><p>${Object.entries(x.scores||{}).sort(([a],[b])=>compareSubjects(a,b)).map(([k,v])=>`${esc(subjectLabel(k))}: ${esc(v)}`).join(' · ')}</p>`).join('')}`}
 async function printReport(nis){
  if(!isAdmin()){showPage("studentDocuments");return;}
  if(!profile||(!isAdmin()&&String(profile.nis)!==String(nis)))return;
