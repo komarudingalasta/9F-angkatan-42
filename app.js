@@ -614,12 +614,17 @@ async function refreshAcademicDrafts(){
    const heading=document.createElement("strong");heading.textContent=cls+" · Semester "+sem;
    const meta=document.createElement("p");meta.textContent="DRAFT · "+docs.length+" perubahan · "+docs.filter(d=>d.data().deleted).length+" penghapusan";
    const actions=document.createElement("div");actions.className="academic-version-actions";p.append(heading,meta,actions);
-   const detail=document.createElement("details"),summary=document.createElement("summary");summary.textContent="Periksa daftar siswa";detail.append(summary);
-   for(const d of docs){const row=d.data(),line=document.createElement("p");line.textContent=row.nis+" · "+row.nama+" · "+(row.deleted?"Hapus nilai":Object.keys(row.scores||{}).length+" mata pelajaran");detail.append(line);}p.append(detail);
-   for(const [label,action] of [["Publish",()=>publishAcademicDrafts(docs,cls,sem)],["Batalkan draft",()=>discardAcademicDrafts(docs)]]){
-     const b=document.createElement("button");b.type="button";b.className=label==="Publish"?"btn primary compact":"btn ghost compact";b.textContent=label==="Publish"?"Publikasikan nilai":label;
-     b.onclick=async()=>{if(academicPublishingBusy)return;academicPublishingBusy=true;b.disabled=true;try{await action();draftReadPending=null;await refreshAcademicDrafts()}catch(e){msg("gradeImportMessage",e.message,"error")}finally{academicPublishingBusy=false;b.disabled=false}};
-     actions.append(b);
+   const detail=document.createElement("details"),summary=document.createElement("summary");summary.textContent="Pilih siswa untuk publikasi";detail.append(summary);detail.open=true;
+   const selected=new Set(),boxes=[];
+   const allLabel=document.createElement("label"),allBox=document.createElement("input");allBox.type="checkbox";allLabel.append(allBox,document.createTextNode(" Pilih semua draft"));detail.append(allLabel);
+   const selectedButton=document.createElement("button");selectedButton.type="button";selectedButton.className="btn primary compact";
+   function syncSelection(){selectedButton.disabled=!selected.size;selectedButton.textContent="Publikasikan "+selected.size+" siswa terpilih";allBox.checked=selected.size===docs.length;allBox.indeterminate=selected.size>0&&selected.size<docs.length;}
+   for(const d of docs){const row=d.data(),line=document.createElement("label"),box=document.createElement("input");line.style.cssText="display:flex;align-items:center;gap:8px;padding:8px 0";box.type="checkbox";boxes.push([box,d]);box.onchange=()=>{if(box.checked)selected.add(d.id);else selected.delete(d.id);syncSelection()};line.append(box,document.createTextNode(row.nis+" · "+row.nama+" · "+(row.deleted?"Hapus nilai":Object.keys(row.scores||{}).length+" mata pelajaran")));detail.append(line);}
+   allBox.onchange=()=>{for(const [box,d] of boxes){box.checked=allBox.checked;if(box.checked)selected.add(d.id);else selected.delete(d.id);}syncSelection();};p.append(detail);
+   async function execute(action){if(academicPublishingBusy)return;academicPublishingBusy=true;try{await action();draftReadPending=null;await refreshAcademicDrafts()}catch(e){msg("gradeImportMessage",e.message,"error")}finally{academicPublishingBusy=false;syncSelection()}}
+   selectedButton.onclick=()=>execute(()=>publishAcademicDrafts(docs.filter(d=>selected.has(d.id)),cls,sem));actions.append(selectedButton);syncSelection();
+   for(const [label,action] of [["Publikasikan seluruh draft",()=>publishAcademicDrafts(docs,cls,sem)],["Batalkan seluruh draft",()=>discardAcademicDrafts(docs)]]){
+     const button=document.createElement("button");button.type="button";button.className="btn ghost compact";button.textContent=label;button.onclick=()=>execute(action);actions.append(button);
    }
    $("academicDraftList").append(p);
  }
@@ -637,7 +642,7 @@ async function discardAcademicDrafts(docs){
  academicPreviewRead=null;
 }
 async function publishAcademicDrafts(docs,cls,sem){
- if(!isAdmin()||!confirm("Publikasikan "+docs.length+" perubahan untuk "+cls+" semester "+sem+"?"))return;
+ if(!isAdmin()||!docs.length||!confirm("Publikasikan "+docs.length+" perubahan untuk "+cls+" semester "+sem+"?\n"+docs.map(d=>String(d.data().nama||d.data().nis)).join(", ")))return;
  const actor=currentUser.uid;
  const guard=db.collection("academicControl").doc("publication");
  const guardBefore=await guard.get({source:"server"});
