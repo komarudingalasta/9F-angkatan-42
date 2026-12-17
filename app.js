@@ -503,10 +503,13 @@ $("gradeFile").addEventListener("change",async()=>{
       return {nis,nama,kelas,semester,scores,valid:!invalid&&!!(nis&&nama&&kelas&&semester&&Object.keys(scores).length)};
     });
     if(!isAdmin()||generation!==academicPreviewGeneration)return;
+    const importUid=currentUser.uid;
     try{await previewAcademicImport()}catch(e){
-      if(!isAdmin()||!gradeImportRows.length||gradeImportRows.some(r=>!r.valid))throw e;
+      if(!isAdmin()||currentUser?.uid!==importUid||!gradeImportRows.length||gradeImportRows.some(r=>!r.valid))throw e;
       if(e.code!=="resource-exhausted"&&Date.now()>=quotaPauseUntil)throw e;
-      msg("gradeImportMessage","Kuota habis. Gunakan Simpan impor di perangkat agar pekerjaan tidak hilang.","error");
+      const rows=gradeImportRows,mode=$("gradeImportMode").value;
+      await localImportStore(importUid,"enqueue",{rows,mode,at:Date.now()});
+      if(currentUser?.uid===importUid)msg("gradeImportMessage","Kuota habis. Impor otomatis tersimpan dalam antrean perangkat. Belum dikirim ke Firebase.","success");
     }
   }catch(e){msg("gradeImportMessage",e.message,"error")}
 });
@@ -533,13 +536,15 @@ $("saveGradeImportBtn").addEventListener("click",async()=>{
 
 function localImportStore(uid,action,value){
  return new Promise((resolve,reject)=>{
-  const req=indexedDB.open("pakkom-admin-drafts",1);
-  req.onupgradeneeded=()=>req.result.createObjectStore("imports");
+  const req=indexedDB.open("pakkom-admin-drafts",2);
+  req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains("imports"))req.result.createObjectStore("imports");if(!req.result.objectStoreNames.contains("queue"))req.result.createObjectStore("queue");};
   req.onerror=()=>reject(req.error);
   req.onblocked=()=>reject(Error("Penyimpanan lokal sedang terkunci."));
   req.onsuccess=()=>{
-   const local=req.result,tx=local.transaction("imports",action==="get"?"readonly":"readwrite"),store=tx.objectStore("imports");
-   const op=action==="get"?store.get(uid):action==="delete"?store.delete(uid):store.put(value,uid);
+   const local=req.result,queued=["enqueue","list","remove"].includes(action),name=queued?"queue":"imports",tx=local.transaction(name,["get","list"].includes(action)?"readonly":"readwrite"),store=tx.objectStore(name);
+   let op;
+   if(queued){op=store.get(uid);op.onsuccess=()=>{const list=op.result||[];if(action==="enqueue"){const fingerprint=JSON.stringify([value.mode,value.rows]);if(!list.some(x=>JSON.stringify([x.mode,x.rows])===fingerprint))store.put([...list,{...value,id:crypto.randomUUID()}],uid);}else if(action==="remove")store.put(list.filter(x=>x.id!==value),uid);};}
+   else op=action==="get"?store.get(uid):action==="delete"?store.delete(uid):store.put(value,uid);
    tx.oncomplete=()=>{local.close();resolve(op.result)};
    tx.onabort=tx.onerror=()=>{local.close();reject(tx.error||Error("Penyimpanan lokal gagal."))};
   };
@@ -550,7 +555,7 @@ function installLocalImportControls(){
  panel.className="academic-version-card";
  const note=document.createElement("p");note.textContent="Draft lokal impor · belum tersimpan di Firebase. Gunakan perangkat admin pribadi.";
  panel.append(note);
- for(const [label,action] of [["Simpan impor di perangkat","put"],["Pulihkan impor lokal","get"],["Unduh backup lokal","backup"],["Hapus impor lokal","delete"]]){
+ for(const [label,action] of [["Simpan impor di perangkat","put"],["Pulihkan impor lokal","get"],["Lihat antrean otomatis","queue"],["Unduh backup lokal","backup"],["Hapus impor lokal","delete"]]){
   const b=document.createElement("button");b.type="button";b.className="btn ghost compact";b.textContent=label;panel.append(b);
   b.onclick=async()=>{
    if(!isAdmin()||academicImportBusy)return;
@@ -570,6 +575,13 @@ function installLocalImportControls(){
      gradeImportRows=saved.rows;$("gradeImportMode").value=saved.mode;academicPreviewRead=null;
      await previewAcademicImport();
      if(currentUser?.uid===uid)msg("gradeImportMessage","Impor lokal dipulihkan. Periksa preview sebelum menyimpan draft Firebase.","success");
+    }else if(action==="queue"){
+     const list=await localImportStore(uid,"list");if(currentUser?.uid!==uid||!isAdmin())return;
+     if(!list?.length)throw Error("Antrean lokal kosong.");
+     const choice=prompt(list.map((x,i)=>(i+1)+". "+new Date(x.at).toLocaleString("id-ID")+" · "+x.rows.length+" baris · "+x.mode).join("\n")+"\nMasukkan nomor untuk preview:");
+     if(choice===null)return;const saved=list[Number(choice)-1];if(!saved)throw Error("Nomor tidak valid.");
+     gradeImportRows=saved.rows;$("gradeImportMode").value=saved.mode;academicPreviewRead=null;await previewAcademicImport();
+     if(currentUser?.uid===uid)msg("gradeImportMessage","Periksa preview sebelum menyimpan draft Firebase. Antrean tetap disimpan sebagai cadangan.","success");
     }else if(action==="backup"){
      const saved=await localImportStore(uid,"get");
      if(currentUser?.uid!==uid||!isAdmin())return;
