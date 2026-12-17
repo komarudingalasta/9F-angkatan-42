@@ -399,7 +399,7 @@ function renderAdminTrend(){
 
 /* ADMIN ACADEMIC */
 function renderAdminAcademic(){
-  const view=adminAcademicRows();const classes=unique(view.map(r=>r.kelas)).sort(),sems=unique(view.map(r=>r.semester)).sort((a,b)=>semesterRank(a)-semesterRank(b));
+  const view=adminAcademicRows();$("academicSyncStatus").textContent=adminDraftRows.length?adminDraftRows.length+" perubahan draft · analisis admin belum resmi":"Nilai terpublikasi";const classes=unique(view.map(r=>r.kelas)).sort(),sems=unique(view.map(r=>r.semester)).sort((a,b)=>semesterRank(a)-semesterRank(b));
   fillSelect("academicClassFilter",classes,"Semua kelas");fillSelect("academicSemesterFilter",sems,"Semua semester");
   if(activeTab("academicTabs")==="academicTablePanel")renderAcademicTable();if(activeTab("academicTabs")==="academicSubjectsPanel")renderSubjects();
 }
@@ -408,6 +408,18 @@ function fillSelect(id,vals,first){
   el.innerHTML=`<option value="">${esc(first)}</option>`+vals.map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join("");
   if(vals.includes(old))el.value=old;
 }
+function filteredAcademicRows(view){
+ const cls=$("academicClassFilter").value,sem=$("academicSemesterFilter").value,q=$("academicSearch").value.trim().toLowerCase();
+ return view.filter(r=>(!cls||r.kelas===cls)&&(!sem||String(r.semester)===sem)&&(!q||`${r.nama} ${r.nis}`.toLowerCase().includes(q)));
+}
+$("academicExportBtn").onclick=async()=>{
+ if(!isAdmin())return;const uid=currentUser.uid;
+ try{await ensureExcel();if(!isAdmin()||currentUser?.uid!==uid)return;
+ const view=adminAcademicRows(),rows=filteredAcademicRows(view),keys=scoreKeys(rows),positions=buildAcademicSummaries(view),draft=adminDraftRows.length>0;
+ const data=[["NIS","Nama","Kelas","Semester",...keys,"Rata-rata","Posisi","Status"],...rows.map(r=>[String(r.nis),r.nama,r.kelas,r.semester,...keys.map(k=>r.scores?.[k]??null),rowAvg(r),positions.get(slug(r.nis)+"_"+slug(r.semester))?.rank??null,draft?"PREVIEW DRAFT":"TERPUBLIKASI"])];
+ const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(data),"Leger");XLSX.writeFile(wb,draft?"Leger-DRAFT.xlsx":"Leger-Resmi.xlsx");
+ }catch(e){alert(e.message)}
+};
 function renderAcademicTable(){
   const cls=$("academicClassFilter").value,sem=$("academicSemesterFilter").value,q=$("academicSearch").value.trim().toLowerCase();
   const view=adminAcademicRows(),positions=buildAcademicSummaries(view);
@@ -1647,7 +1659,7 @@ async function printReport(nis){
  const w=window.open('','_blank');if(!w)return alert('Izinkan pop-up untuk mencetak.');
  w.document.write('<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Laporan PakKom</title><style>'+PakKomProgress.css+'</style><body><div class="tools"><label>Semester awal <input id="s1" type="number" min="1" max="6" value="1"></label><label>Semester akhir <input id="s2" type="number" min="1" max="6" value="6"></label><label>Mulai <input id="from" type="date"></label><label>Selesai <input id="to" type="date"></label><label>Tanggal dokumen <input id="docDate" type="date" required></label><input id="rec" maxlength="240" placeholder="Rekomendasi (opsional)"><button id="print">Unduh PDF</button><button id="publishReport">Publikasikan laporan</button></div><main id="preview"></main></body></html>');w.document.close();
  const uidIdentity=currentUser.uid;let identity;try{identity=await PakKomIdentity.load(db,uidIdentity)}catch(e){w.close();return alert(e.message)}if(currentUser?.uid!==uidIdentity||!isAdmin()){w.close();return;}
- const d=w.document, get=id=>d.getElementById(id);get('publishReport').disabled=draftReport;if(draftReport){get('publishReport').textContent='Draft — publikasi dikunci';get('print').disabled=true;get('print').hidden=true;}get('docDate').value=today();get('from').value=dates[0]||today();get('to').value=dates.at(-1)||today();
+ const d=w.document, get=id=>d.getElementById(id);if(draftReport)d.title="DRAFT — Preview laporan";get('publishReport').disabled=draftReport;if(draftReport){get('publishReport').textContent='Draft — publikasi dikunci';get('print').disabled=true;get('print').hidden=true;}get('docDate').value=today();get('from').value=dates[0]||today();get('to').value=dates.at(-1)||today();
  let previewSeq=0,previewUrl=null;let previewPhoto=null;const ownerPhoto=users.find(u=>String(u.nis)===String(nis))?.uid;if(ownerPhoto)try{previewPhoto=(await db.collection('studentPhotos').doc(ownerPhoto).get()).data()?.photo||null}catch(e){};if(currentUser?.uid!==uidIdentity){w.close();return;}
  async function update(){const seq=++previewSeq,start=get('from').value,end=get('to').value,s1=+get('s1').value,s2=+get('s2').value;if(!start||!end||start>end||s1<1||s2>6||s1>s2){get('preview').textContent='Periode tidak valid.';get('print').disabled=true;return;}get('print').disabled=false;try{const blob=await PakKomPDF.report({person,nis,rows:rows.filter(r=>semesterRank(r.semester)>=s1&&semesterRank(r.semester)<=s2),att:reportAtt(start,end),label:subjectLabel,documentDate:get('docDate').value||today(),period:dateID(start)+' – '+dateID(end),identity:PakKomIdentity.snapshot(identity,true),recommendation:get('rec').value,photo:previewPhoto,preview:true});if(seq!==previewSeq||w.closed)return;if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=URL.createObjectURL(blob);const frame=d.createElement('iframe');frame.title='Preview PDF';frame.src=previewUrl;frame.style.cssText='display:block;width:100%;max-width:794px;height:85vh;border:0;margin:0 auto';get('preview').replaceChildren(frame);}catch(e){if(seq===previewSeq)get('preview').textContent=e.message;}}
  w.addEventListener('pagehide',()=>{if(previewUrl)URL.revokeObjectURL(previewUrl)});
