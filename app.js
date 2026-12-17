@@ -1607,12 +1607,20 @@ function startLive(){if(Date.now()<quotaPauseUntil||!currentUser||!profile)retur
 function renderRoster(){const q=$('rosterSearch').value.toLowerCase();$('rosterList').innerHTML=activeRoster().filter(x=>`${x.name} ${x.nis}`.toLowerCase().includes(q)).map(x=>`<button class="roster-row" data-roster="${esc(x.nis)}"><span>${esc(x.name)}</span><small>${esc(x.kelas)} · ${esc(x.nis)}</small></button>`).join('')||'Tidak ada siswa.';}
 $('rosterSearch').oninput=renderRoster;
 $('rosterList').onclick=e=>{const b=e.target.closest('[data-roster]');if(!b)return;$('v23StudentSelect').value=b.dataset.roster;$('v23OpenProfile').click();};
+async function decodeProfilePhoto(f){
+ const load=src=>new Promise((ok,no)=>{const i=new Image();const timer=setTimeout(()=>{i.onload=i.onerror=null;no(Error('Waktu pembacaan foto habis.'));},12000);i.onload=()=>{clearTimeout(timer);ok(i)};i.onerror=()=>{clearTimeout(timer);no(Error('Gambar belum dapat dibaca.'))};i.src=src;});
+ for(let attempt=0;attempt<2;attempt++){
+  if(typeof createImageBitmap==='function'){try{const bitmap=await createImageBitmap(f);return {img:bitmap,bitmap}}catch(e){}}
+  let url;try{url=URL.createObjectURL(f);const img=await load(url);return {img,url}}catch(e){if(url)URL.revokeObjectURL(url);}
+  if(attempt===0)await new Promise(ok=>setTimeout(ok,250));
+ }
+ try{const data=await new Promise((ok,no)=>{const reader=new FileReader();reader.onload=()=>ok(reader.result);reader.onerror=()=>no(reader.error);reader.onabort=()=>no(Error('Pembacaan dibatalkan.'));reader.readAsDataURL(f)});return {img:await load(data)}}catch(e){throw Error('Foto belum dapat dibaca setelah beberapa percobaan. Coba pilih ulang foto JPG atau PNG.');}
+}
 async function encodeProfilePhoto(f){
+ if(!f.size)throw Error('File foto kosong. Pilih ulang foto.');
  if(f.size>25*1024*1024)throw Error('Foto maksimal 25 MB.');
  let url,bitmap;try{
-  let img;
-  if(typeof createImageBitmap==='function'){try{bitmap=await createImageBitmap(f);img=bitmap}catch(e){}}
-  if(!img){url=URL.createObjectURL(f);img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(Error('Format foto tidak dapat dibaca. Gunakan JPG atau PNG.'));i.src=url;});}
+  const decoded=await decodeProfilePhoto(f);const img=decoded.img;url=decoded.url;bitmap=decoded.bitmap;
   const w=img.naturalWidth||img.width,h=img.naturalHeight||img.height;
   if(!w||!h)throw Error('Gambar tidak valid.');
   const c=document.createElement('canvas');c.width=240;c.height=320;
@@ -1656,7 +1664,7 @@ $('myPhoto').onchange=async()=>{
 $('removePhoto').onclick=async()=>{if(!isStudent())return;try{const uid=currentUser.uid;await db.collection('studentPhotos').doc(uid).delete();if(currentUser?.uid===uid){studentPhoto=null;renderAvatar();$('photoStatus').textContent='Foto dihapus.';}}catch(e){$('photoStatus').textContent=e.message;}};
 function renderV23Admin(){renderRoster();const st=attendanceStats(attendanceForDate(today()));$('v23AdminNotice').textContent=`Hadir ${st.hadir} · Sakit ${st.sakit} · Izin ${st.izin} · Alpa ${st.alpa} · Belum tercatat ${Math.max(0,activeRoster().length-st.total)} · ${leaveRequests.filter(x=>x.status==='Menunggu').length} pengajuan menunggu`;const el=$('v23StudentSelect'),old=el.value;el.innerHTML=activeRoster().map(x=>`<option value="${esc(x.nis)}">${esc(x.name)}</option>`).join('');if([...el.options].some(x=>x.value===old))el.value=old}
 function renderV23Student(){const st=attendanceStats(attendanceForNis(profile?.nis));$('v23StudentNotice').textContent=`Kehadiran ${st.percentage}% (${st.hadir}/${st.total} hari) · ${leaveRequests.filter(x=>x.status==='Disetujui').length} pengajuan disetujui · ${leaveRequests.filter(x=>x.status==='Menunggu').length} menunggu`}
-function report(nis){const st=attendanceStats(attendanceForNis(nis));const view=adminAcademicRows(),rr=view.filter(x=>String(x.nis)===String(nis)).sort((a,b)=>semesterRank(a.semester)-semesterRank(b.semester));const positions=isAdmin()?buildAcademicSummaries(view):new Map();const person=isAdmin()?activeRoster().find(x=>String(x.nis)===String(nis)):profile;return `<h2>Laporan individual</h2><p>${esc(person?.name)} · NIS ${esc(nis)} · ${esc(person?.kelas)}</p><p>Hadir ${st.hadir} | Sakit ${st.sakit} | Izin ${st.izin} | Alpa ${st.alpa} | ${st.percentage}%</p><h3>Akademik</h3>${rr.map(x=>`<h4>${esc(x.semester)} · ${fmt(rowAvg(x))}${isAdmin()?` · Posisi ${esc(positions.get(slug(nis)+"_"+slug(x.semester))?.rank??"—")} / ${esc(positions.get(slug(nis)+"_"+slug(x.semester))?.classSize??"—")}`:""}</h4><p>${Object.entries(x.scores||{}).sort(([a],[b])=>compareSubjects(a,b)).map(([k,v])=>`${esc(subjectLabel(k))}: ${esc(v)}`).join(' · ')}</p>`).join('')}`}
+function report(nis){const st=attendanceStats(attendanceForNis(nis));const view=adminAcademicRows(),rr=view.filter(x=>String(x.nis)===String(nis)).sort((a,b)=>semesterRank(a.semester)-semesterRank(b.semester));const positions=isAdmin()?buildAcademicSummaries(view):new Map();const person=isAdmin()?activeRoster().find(x=>String(x.nis)===String(nis)):profile;return `<h2>Laporan individual</h2><p>${esc(person?.name)} · NIS ${esc(nis)} · ${esc(person?.kelas)}</p><p>Hadir ${st.hadir} | Sakit ${st.sakit} | Izin ${st.izin} | Alpa ${st.alpa} | ${st.percentage}%</p><h3>Akademik</h3>${rr.map(x=>`<h4>${esc(semesterLabel(x.semester))} · ${fmt(rowAvg(x))}${isAdmin()?` · Posisi ${esc(positions.get(slug(nis)+"_"+slug(x.semester))?.rank??"—")} / ${esc(positions.get(slug(nis)+"_"+slug(x.semester))?.classSize??"—")}`:""}</h4><p>${Object.entries(x.scores||{}).sort(([a],[b])=>compareSubjects(a,b)).map(([k,v])=>`${esc(subjectLabel(k))}: ${esc(v)}`).join(' · ')}</p>`).join('')}`}
 async function printReport(nis){
  if(!isAdmin()){showPage("studentDocuments");return;}
  if(!profile||(!isAdmin()&&String(profile.nis)!==String(nis)))return;
