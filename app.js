@@ -502,7 +502,12 @@ $("gradeFile").addEventListener("change",async()=>{
       }
       return {nis,nama,kelas,semester,scores,valid:!invalid&&!!(nis&&nama&&kelas&&semester&&Object.keys(scores).length)};
     });
-    await previewAcademicImport();
+    if(!isAdmin()||generation!==academicPreviewGeneration)return;
+    try{await previewAcademicImport()}catch(e){
+      if(!isAdmin()||!gradeImportRows.length||gradeImportRows.some(r=>!r.valid))throw e;
+      if(e.code!=="resource-exhausted"&&Date.now()>=quotaPauseUntil)throw e;
+      msg("gradeImportMessage","Kuota habis. Gunakan Simpan impor di perangkat agar pekerjaan tidak hilang.","error");
+    }
   }catch(e){msg("gradeImportMessage",e.message,"error")}
 });
 $("gradeImportMode").addEventListener("change",()=>previewAcademicImport().catch(e=>msg("gradeImportMessage",e.message,"error")));
@@ -545,7 +550,7 @@ function installLocalImportControls(){
  panel.className="academic-version-card";
  const note=document.createElement("p");note.textContent="Draft lokal impor · belum tersimpan di Firebase. Gunakan perangkat admin pribadi.";
  panel.append(note);
- for(const [label,action] of [["Simpan impor di perangkat","put"],["Pulihkan impor lokal","get"],["Hapus impor lokal","delete"]]){
+ for(const [label,action] of [["Simpan impor di perangkat","put"],["Pulihkan impor lokal","get"],["Unduh backup lokal","backup"],["Hapus impor lokal","delete"]]){
   const b=document.createElement("button");b.type="button";b.className="btn ghost compact";b.textContent=label;panel.append(b);
   b.onclick=async()=>{
    if(!isAdmin()||academicImportBusy)return;
@@ -565,6 +570,13 @@ function installLocalImportControls(){
      gradeImportRows=saved.rows;$("gradeImportMode").value=saved.mode;academicPreviewRead=null;
      await previewAcademicImport();
      if(currentUser?.uid===uid)msg("gradeImportMessage","Impor lokal dipulihkan. Periksa preview sebelum menyimpan draft Firebase.","success");
+    }else if(action==="backup"){
+     const saved=await localImportStore(uid,"get");
+     if(currentUser?.uid!==uid||!isAdmin())return;
+     if(!saved)throw Error("Tidak ada impor lokal.");
+     if(!confirm("Backup berisi nilai pribadi siswa. Simpan hanya di perangkat yang aman."))return;
+     const url=URL.createObjectURL(new Blob([JSON.stringify({format:"pakkom-local-import-v1",...saved},null,2)],{type:"application/json"}));
+     const a=document.createElement("a");a.href=url;a.download="PakKom-draft-"+new Date(saved.at).toISOString().slice(0,10)+".json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
     }else{
      if(!confirm("Hapus impor lokal dari perangkat ini?"))return;
      await localImportStore(uid,"delete");
