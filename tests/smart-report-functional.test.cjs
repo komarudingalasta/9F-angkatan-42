@@ -3,7 +3,8 @@ const assert=require('node:assert/strict');
 const {chromium,webkit}=require('playwright');
 const fs=require('node:fs');
 const app=fs.readFileSync('app.js','utf8');
-const handler=app.slice(app.indexOf("$('smartReportCenter').onclick="),app.lastIndexOf('\ninit();'));
+const positionHelper=app.slice(app.indexOf('function reportPositions('),app.indexOf('async function printReport('));
+const handler=positionHelper+app.slice(app.indexOf("$('smartReportCenter').onclick="),app.lastIndexOf('\ninit();'));
 for(const engine of [chromium,webkit])test('36 student report workflow '+engine.name(),async()=>{
  const browser=await engine.launch();
  try{
