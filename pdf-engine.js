@@ -62,7 +62,7 @@ if(rankAward&&Number.isInteger(position)&&position>=1&&position<=10){
  fit(id.job||'Wali Kelas',15,170,177,6,10,8);
  if(id.mode==='draw')image(d,id.signature,15,179,43,17);
  fit(id.teacher||o.teacher||'',15,195,177,6,13,9,1,true,dark);
- fit([id.nip?'NIP '+id.nip:'',o.status==='published'?'':'DRAF - BELUM TERBIT'].filter(Boolean).join(' | '),15,202,177,5,9,8);
+ fit(id.nip?'NIP '+id.nip:'',15,202,177,5,9,8);
  fit(edition+' EDITION',251,12,76,10,14,9,1,true,metal,true);
  const portrait=position===1?58:position<=3?52:46;
  if(o.photo){const x=251-portrait/2,y=29;d.setFillColor(metal);d.roundedRect(x-1,y-1,portrait+2,portrait+2,4,4,'F');d.setFillColor('#FFFFFF');d.roundedRect(x,y,portrait,portrait,3,3,'F');image(d,o.photo,x+2,y+2,portrait-4,portrait-4);}
@@ -83,5 +83,5 @@ fit('YOUR ACHIEVEMENT',241,46,84,8,12,9,1,true,ink,true);const value=o.kind==='m
 fit(value,241,57,84,31,76,25,1,true,ink,true);fit(subject||({perfect:'Kehadiran',academic:'Rata-rata nilai',subject:'Nilai mapel',improvement:'Poin peningkatan',subjectImprovement:'Poin peningkatan',attendanceImprovement:'Poin persentase',consistency:'Nilai konsisten'})[o.kind]||'Apresiasi',241,89,84,15,16,10,2,true,ink,true);
 fit('AWARD CATEGORY',199,116,84,7,11,9,1,true);fit(o.title||'Penghargaan',199,125,84,27,21,12,4,true);
 fit(motivation,14,165,152,15,16,11,2,true);const details=[period||semester];if(semester&&!/^semester\s/i.test(period)&&period)details.push(semester);if(o.schoolYear||id.year)details.push(o.schoolYear||id.year);fit(details.filter(Boolean).join(' | '),14,183,152,17,13,9,3);
-fit([id.city,docDate(o.documentDate||o.publishedDate)].filter(Boolean).join(', '),233.5,161,99,6,10,8,1,false,ink,true);fit(id.job||'Wali Kelas',233.5,167,99,6,11,9,1,false,ink,true);if(id.mode==='draw')image(d,id.signature,184,170,99,13);d.setDrawColor(ink);d.line(184,184,283,184);fit(id.teacher||o.teacher||'',233.5,186,99,9,14,9,2,true,ink,true);fit([id.nip?'NIP '+id.nip:'',o.status==='published'?'':'DRAF - BELUM TERBIT'].filter(Boolean).join(' | '),233.5,196,99,6,10,8,1,true,ink,true);
+fit([id.city,docDate(o.documentDate||o.publishedDate)].filter(Boolean).join(', '),233.5,161,99,6,10,8,1,false,ink,true);fit(id.job||'Wali Kelas',233.5,167,99,6,11,9,1,false,ink,true);if(id.mode==='draw')image(d,id.signature,184,170,99,13);d.setDrawColor(ink);d.line(184,184,283,184);fit(id.teacher||o.teacher||'',233.5,186,99,9,14,9,2,true,ink,true);fit(id.nip?'NIP '+id.nip:'',233.5,196,99,6,10,8,1,true,ink,true);
 if(o.preview)return d.output('blob');d.save('Sertifikat-'+o.nis+'.pdf');}g.PakKomPDF={report,certificate};})(window);
