@@ -155,6 +155,7 @@ async function init(){
   }
 }
 async function handleAuthState(user){
+  helperRosterCache=null;
   awardsUI.reset();
   if(currentUser && currentUser.uid!==user?.uid){try{sessionStorage.removeItem('pakkom-att-v1:'+currentUser.uid)}catch{}}
   currentUser=user;celebrationState=null;$("celebrationDialog").close();studentAwards=null;studentAwardPending=null;studentPhoto=null;delete $("app").dataset.studentTheme;$("studentAvatar").classList.add("hidden");$("studentAvatar").replaceChildren();$("profileAvatar").replaceChildren();$("studentLogoutDialog").close();
@@ -1334,23 +1335,24 @@ $("openHelperBtn").addEventListener("click",()=>{
   if(!state.allowed)return alert(state.reason);
   showPage("studentHelper");
 });$("backToStudentAttendanceBtn").addEventListener("click",()=>showPage("studentAttendance"));
+let helperRosterCache=null;
 async function loadHelperRoster(){
-  if(profile?.attendanceHelper!==true)throw new Error("Akses petugas tidak aktif.");
-  const dayState=helperDayState();
-  if(!dayState.allowed)throw new Error(dayState.reason);
-  const cls=String(profile.attendanceHelperClass||profile.kelas||"").trim();if(!cls)throw new Error("Kelas petugas belum ditetapkan.");
-  const [r,a]=await Promise.all([
-    db.collection("classRoster")
-      .where("kelas","==",cls)
-      .get(),
-    db.collection("attendance")
-      .where("date","==",today())
-      .where("kelas","==",cls)
-      .get()
-  ]);
-  classRoster=r.docs.map(d=>({id:d.id,...d.data()}));
-  helperRows=a.docs.map(d=>({id:d.id,...d.data()}));
-  return cls;
+ if(profile?.attendanceHelper!==true)throw Error("Akses petugas tidak aktif.");
+ const dayState=helperDayState();if(!dayState.allowed)throw Error(dayState.reason);
+ const uid=currentUser.uid,cls=String(profile.attendanceHelperClass||profile.kelas||"").trim(),date=today();
+ if(!cls)throw Error("Kelas petugas belum ditetapkan.");
+ if(Date.now()<quotaPauseUntil)throw Error("Kuota Firestore terlampaui.");
+ let entry=helperRosterCache;
+ if(!entry||entry.uid!==uid||entry.cls!==cls||Date.now()-entry.at>=60000){
+  entry={uid,cls,at:Date.now(),promise:fetchCollection("classRoster",db.collection("classRoster").where("kelas","==",cls))};
+  helperRosterCache=entry;
+ }
+ let roster;
+ try{roster=await entry.promise}catch(e){if(helperRosterCache===entry)helperRosterCache=null;throw e}
+ if(currentUser?.uid!==uid||today()!==date)throw Error("Sesi atau tanggal berubah.");
+ const rows=await fetchCollection("attendance",db.collection("attendance").where("date","==",date).where("kelas","==",cls));
+ if(currentUser?.uid!==uid||today()!==date)throw Error("Sesi atau tanggal berubah.");
+ classRoster=roster;helperRows=rows;return cls;
 }
 let helperLoadedDate="";
 async function renderHelperAttendance(){
