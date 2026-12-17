@@ -32,7 +32,7 @@ function latestRecord(rows){return [...rows].sort((a,b)=>semesterRank(a.semester
 function unique(arr){return [...new Set(arr.filter(Boolean))]}
 function subjectOrder(k){
  const key=String(k).toLowerCase().replace(/[^a-z0-9]/g,'');
- const groups=[['pai','pendidikanagamaislam','pendidikanagamaislamdanbudipekerti','agama'],['pp','ppkn','pkn','pendidikanpancasila','pendidikanpancasiladankewarganegaraan'],['bindo','bi','bahasaindonesia','bindonesia'],['mtk','matematika','math'],['ipa','ilmupengetahuanalam'],['ips','ilmupengetahuansosial'],['bing','bahasainggris','binggris'],['pjok','penjas','pendidikanjasmaniolahragadankesehatan'],['infor','informatika','tik'],['prakaryaseni','prakarya','seni','senibudaya','senirupa','senimusik','senitari','seniteater','prakaryadansenibudaya']];
+ const groups=[['pai','paidbp','paibp','pendidikanagamaislam','pendidikanagamaislamdanbudipekerti','agama'],['pp','ppkn','pkn','pendidikanpancasila','pendidikanpancasiladankewarganegaraan'],['bindo','bi','bahasaindonesia','bindonesia'],['mtk','mu','matematika','math'],['ipa','ipai','ilmupengetahuanalam'],['ips','ipsi','ilmupengetahuansosial'],['bing','bahasainggris','binggris'],['pjok','pjodk','penjas','pendidikanjasmaniolahragadankesehatan'],['infor','i','informatika','tik'],['prakaryaseni','p','prakarya','seni','senibudaya','senirupa','senimusik','senitari','seniteater','prakaryadansenibudaya']];
  const i=groups.findIndex(g=>g.includes(key));return i<0?groups.length:i;
 }
 function compareSubjects(a,b){return subjectOrder(a)-subjectOrder(b)||String(a).localeCompare(String(b))}
