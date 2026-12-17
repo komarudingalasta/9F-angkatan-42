@@ -421,11 +421,24 @@ function normalizeScoreKey(k){return String(k).trim().toLowerCase().replace(/[^a
 let academicImportPlan=null,academicPreviewGeneration=0,academicImportBusy=false;
 let academicPreviewRead=null;
 async function readAcademicPreview(rows){
- const uid=currentUser?.uid;
+ const uid=currentUser?.uid, semesters=[...new Set(rows.map(r=>r.semester))].sort();
+ const key=JSON.stringify(semesters);
  if(Date.now()<quotaPauseUntil)throw Error('Kuota Firestore terlampaui. Tunggu reset kuota sebelum mencoba lagi.');
- if(academicPreviewRead?.uid===uid&&academicPreviewRead.rows===rows&&Date.now()-academicPreviewRead.at<60000)return academicPreviewRead.promise;
- const entry={uid,rows,at:Date.now()};
- entry.promise=Promise.all([db.collection('records').get({source:'server'}),db.collection('academicDrafts').get({source:'server'})]).catch(e=>{if(academicPreviewRead===entry)academicPreviewRead=null;if(e.code==='resource-exhausted')quotaPauseUntil=Date.now()+300000;throw e;});
+ if(academicPreviewRead?.uid===uid&&academicPreviewRead.rows===rows&&academicPreviewRead.key===key&&Date.now()-academicPreviewRead.at<60000)return academicPreviewRead.promise;
+ const entry={uid,rows,key,at:Date.now()};
+ entry.promise=(async()=>{
+   const result=[];
+   for(const name of ['records','academicDrafts']){
+     const docs=[];
+     for(let i=0;i<semesters.length;i+=10){
+       if(currentUser?.uid!==uid)throw Error('Sesi akun berubah.');
+       const snap=await db.collection(name).where('semester','in',semesters.slice(i,i+10).flatMap(v=>/^\d+$/.test(v)?[v,Number(v)]:[v])).get({source:'server'});
+       docs.push(...snap.docs);
+     }
+     result.push({docs});
+   }
+   return result;
+ })().catch(e=>{if(academicPreviewRead===entry)academicPreviewRead=null;if(e.code==='resource-exhausted')quotaPauseUntil=Date.now()+300000;throw e;});
  academicPreviewRead=entry;return entry.promise;
 }
 async function previewAcademicImport(){
