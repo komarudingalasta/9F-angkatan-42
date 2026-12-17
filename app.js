@@ -557,6 +557,15 @@ $("saveGradeImportBtn").addEventListener("click",async()=>{
   }catch(e){academicPreviewRead=null;msg("gradeImportMessage",e.message,"error");academicImportPlan=null;$("saveGradeImportBtn").disabled=true}finally{academicImportBusy=false}
 });
 
+// Admin-only projection; official records remain the publication source.
+function projectAcademicDrafts(official,drafts){
+ const rows=new Map(official.map(r=>[r.id,r]));
+ for(const d of drafts){
+   if(d.deleted)rows.delete(d.id);
+   else {const {deleted,updatedAt,...row}=d;rows.set(d.id,row);}
+ }
+ return [...rows.values()];
+}
 let academicPublishingBusy=false;
 async function refreshAcademicDrafts(){
  if(!isAdmin())return;
