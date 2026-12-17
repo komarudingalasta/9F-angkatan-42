@@ -8,14 +8,16 @@ for(const engine of [chromium,webkit])test('36 student report workflow '+engine.
  const browser=await engine.launch();
  try{
  const page=await browser.newPage({viewport:{width:390,height:844},acceptDownloads:true});
- await page.setContent('<button id="smartReportCenter">Reports</button><dialog id="v23Dialog"><div id="v23Detail"></div></dialog>');
+ await page.setContent('<button id="smartReportCenter">Reports</button><section id="adminReportsPage"><div id="reportCenterBody"></div></section>');
  await page.addStyleTag({content:fs.readFileSync('style.css','utf8')});
  await page.evaluate(code=>{
- const $=id=>document.getElementById(id),currentUser={uid:'admin'},isAdmin=()=>true,ensureAdminHistory=async()=>{},roster=Array.from({length:36},(_,i)=>({nis:String(100+i),name:'Student '+i,kelas:'9F'})),rows=roster.map(r=>({nis:r.nis,semester:'Semester 5',scores:{Math:85}})),activeRoster=()=>roster,adminAcademicRows=()=>rows,esc=s=>s,dialog=html=>{$('v23Detail').innerHTML=html;$('v23Dialog').showModal()},semesterRank=s=>Number(String(s).match(/\d+/)?.[0]),today=()=> '2026-12-17',finalAttendanceRows=()=>[],attendanceForNis=()=>[],attendanceStats=()=>({hadir:0,sakit:0,izin:0,alpa:0,total:0}),dateID=s=>s,subjectLabel=s=>s,users=[],adminDraftReady=true,adminDraftRows=[],PakKomIdentity={load:async()=>({}),snapshot:x=>x},PakKomPDF={report:async o=>{window.generated.push(o.nis);if(window.fail===o.nis)throw Error('Simulated failure');return new Blob(['%PDF-test'],{type:'application/pdf'})}},printReport=()=>{},firebase={firestore:{FieldValue:{serverTimestamp:()=>0}}},db={batch:()=>({set:(ref,data)=>window.writes.push({ref,data}),commit:async()=>{}}),collection:()=>({doc:key=>key})};
+ let activePage="adminReports";const showPage=p=>{activePage=p;};const $=id=>document.getElementById(id),currentUser={uid:'admin'},isAdmin=()=>true,ensureAdminHistory=async()=>{},roster=Array.from({length:36},(_,i)=>({nis:String(100+i),name:'Student '+i,kelas:'9F'})),rows=roster.map(r=>({nis:r.nis,semester:'Semester 5',scores:{Math:85}})),activeRoster=()=>roster,adminAcademicRows=()=>rows,esc=s=>s,dialog=html=>{$('v23Detail').innerHTML=html;$('v23Dialog').showModal()},semesterRank=s=>Number(String(s).match(/\d+/)?.[0]),today=()=> '2026-12-17',finalAttendanceRows=()=>[],attendanceForNis=()=>[],attendanceStats=()=>({hadir:0,sakit:0,izin:0,alpa:0,total:0}),dateID=s=>s,subjectLabel=s=>s,users=[],adminDraftReady=true,adminDraftRows=[],PakKomIdentity={load:async()=>({}),snapshot:x=>x},PakKomPDF={report:async o=>{window.generated.push(o.nis);if(window.fail===o.nis)throw Error('Simulated failure');return new Blob(['%PDF-test'],{type:'application/pdf'})}},printReport=()=>{},firebase={firestore:{FieldValue:{serverTimestamp:()=>0}}},db={batch:()=>({set:(ref,data)=>window.writes.push({ref,data}),commit:async()=>{}}),collection:()=>({doc:key=>key})};
  window.generated=[];window.writes=[];window.fail='100';window.PakKomBulkReports={build:async(kind,entries)=>{window.bulk={kind,count:entries.length};return new Blob(['test']);}};
- eval(code);
+ eval(code); window.leaveReports=()=>{activePage='adminDashboard';$('reportCenterBody').replaceChildren();};
  },handler);
  await page.click('#smartReportCenter');
+ assert.equal(await page.locator('#srcList .card').count(),36);
+ assert.equal(await page.locator('#reportCenterBody').evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
  await page.click('#srcGenerate');
  await page.waitForFunction(()=>document.querySelector('#srcProgress').textContent.includes('35 berhasil · 1 gagal'));
  assert.equal(await page.locator('#srcZip').isDisabled(),true);
@@ -30,5 +32,6 @@ for(const engine of [chromium,webkit])test('36 student report workflow '+engine.
  await page.waitForFunction(()=>window.writes.length===36);
  assert.equal(await page.evaluate(()=>window.writes.every(x=>x.ref.endsWith('_sem_5')&&x.data.status==='published')),true);
  await page.selectOption('#srcSemester','4');assert.equal(await page.locator('#srcZip').isDisabled(),true);
+ await page.evaluate(()=>window.leaveReports());assert.equal(await page.locator('#srcList').count(),0);
  }finally{await browser.close();}
 });
