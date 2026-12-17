@@ -1747,14 +1747,16 @@ $('smartCalendar').addEventListener('click',async e=>{const b=e.target.closest('
 $('smartReportCenter').onclick=async()=>{
  if(!isAdmin())return;
  if(activePage!=='adminReports'){showPage('adminReports');return;}
- const uid=currentUser.uid, allowed=()=>isAdmin()&&currentUser?.uid===uid;
+ const uid=currentUser.uid, generation=navigationGeneration, allowed=()=>isAdmin()&&currentUser?.uid===uid;
+ const currentPage=()=>allowed()&&activePage==='adminReports'&&navigationGeneration===generation;
+ $('reportCenterBody').textContent='Memuat laporan...';
  try{
  await ensureAdminHistory();
- if(!allowed()||activePage!=='adminReports')return;
+ if(!currentPage())return;
  const roster=activeRoster(), rows=adminAcademicRows();
  const classes=[...new Set(roster.map(r=>String(r.kelas||'')).filter(Boolean))].sort();
  $('reportCenterBody').innerHTML=('<h3>Smart Report Center</h3><p class="muted">PDF A4 · Pengaturan kelas</p><div class="src-settings"><label>Kelas<select id="srcClass">'+classes.map(c=>'<option>'+esc(c)+'</option>').join('')+'</select></label><label>Semester<select id="srcSemester">'+[1,2,3,4,5,6].map(n=>'<option value="'+n+'">Sem '+n+'</option>').join('')+'</select></label><label>Kehadiran mulai<input id="srcFrom" type="date"></label><label>Kehadiran sampai<input id="srcTo" type="date"></label><label>Tanggal dokumen<input id="srcDate" type="date"></label></div><button class="btn primary" id="srcGenerate">Generate laporan kelas</button><p id="srcProgress" role="status"></p><div class="src-actions"><button class="btn ghost" id="srcCombined" disabled>Unduh PDF gabungan</button><button class="btn ghost" id="srcZip" disabled>Unduh ZIP per siswa</button></div><p id="srcBulkStatus" role="status"></p><button class="btn primary" id="srcPublish" disabled>Publikasikan laporan kelas</button><label>Cari siswa<input id="srcSearch" type="search" placeholder="Nama atau NIS"></label><p id="srcCount" role="status"></p><div id="srcList" class="history-list"></div>');
- const root=$('srcList'), live=()=>allowed()&&root.isConnected&&activePage==='adminReports'&&$('srcList')===root;
+ const root=$('srcList'), live=()=>currentPage()&&root.isConnected&&$('srcList')===root;
  const settings=['srcClass','srcSemester','srcFrom','srcTo','srcDate'];
  const results=new Map();let busy=false;
  $('srcSemester').value=String(Math.max(1,...rows.map(r=>semesterRank(r.semester)).filter(n=>n>=1&&n<=6)));
@@ -1860,7 +1862,7 @@ $('smartReportCenter').onclick=async()=>{
  $('srcZip').onclick=()=>bulk('zip');
  $('srcGenerate').onclick=()=>generate();
  render();
- }catch(e){if(allowed())alert(e.message);}
+ }catch(e){if(currentPage())$('reportCenterBody').textContent='Laporan belum dapat dimuat. Buka kembali menu Laporan. '+e.message;}
 };
 
 init();
