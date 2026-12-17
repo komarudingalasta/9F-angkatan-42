@@ -411,6 +411,15 @@ async function parseWorkbook(file){
 function keyMap(row){const m={};Object.keys(row).forEach(k=>m[String(k).trim().toLowerCase()]=row[k]);return m}
 function normalizeScoreKey(k){return String(k).trim().toLowerCase().replace(/[^a-z0-9]+/g,"_").replace(/^_|_$/g,"")}
 let academicImportPlan=null,academicPreviewGeneration=0,academicImportBusy=false;
+let academicPreviewRead=null;
+async function readAcademicPreview(rows){
+ const uid=currentUser?.uid;
+ if(Date.now()<quotaPauseUntil)throw Error('Kuota Firestore terlampaui. Tunggu reset kuota sebelum mencoba lagi.');
+ if(academicPreviewRead?.uid===uid&&academicPreviewRead.rows===rows&&Date.now()-academicPreviewRead.at<60000)return academicPreviewRead.promise;
+ const entry={uid,rows,at:Date.now()};
+ entry.promise=Promise.all([db.collection('records').get({source:'server'}),db.collection('academicDrafts').get({source:'server'})]).catch(e=>{if(academicPreviewRead===entry)academicPreviewRead=null;if(e.code==='resource-exhausted')quotaPauseUntil=Date.now()+300000;throw e;});
+ academicPreviewRead=entry;return entry.promise;
+}
 async function previewAcademicImport(){
   const generation=++academicPreviewGeneration;
   academicImportPlan=null;$("saveGradeImportBtn").disabled=true;
@@ -418,7 +427,8 @@ async function previewAcademicImport(){
   const rows=gradeImportRows, mode=$("gradeImportMode").value;
   if(rows.some(r=>!r.valid))throw Error("Perbaiki semua baris tidak valid.");
   const seen=new Set(),plan=[],details=[];let same=0,changed=0,added=0,removed=0;
-  const [pub,drafts]=await Promise.all([db.collection("records").get({source:"server"}),db.collection("academicDrafts").get({source:"server"})]);
+  const [pub,drafts]=await readAcademicPreview(rows);
+  if(!isAdmin()||generation!==academicPreviewGeneration)return;
   const published=pub.docs.map(d=>({id:d.id,...d.data()})),pending=new Map(drafts.docs.map(d=>[d.id,d.data()]));
   for(const r of rows){
     const id=slug(r.nis)+"_"+slug(r.semester);
@@ -502,9 +512,9 @@ $("saveGradeImportBtn").addEventListener("click",async()=>{
         if(academicSnapshotKey(x.draft)!==(snapshot.expected.get(x.row.id)??null)||academicSnapshotKey(x.official)!==(snapshot.published.get(x.row.id)??null))throw Error("Data berubah sejak preview. Muat ulang file.");
       }
       for(const {id,...row} of plan)tx.set(db.collection("academicDrafts").doc(id),{...row,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
-    });academicImportPlan=null;
+    });academicImportPlan=null;academicPreviewRead=null;
     msg("gradeImportMessage",plan.length+" draft tersimpan. Belum dipublikasikan.","success");
-  }catch(e){msg("gradeImportMessage",e.message,"error");academicImportPlan=null;$("saveGradeImportBtn").disabled=true}finally{academicImportBusy=false}
+  }catch(e){academicPreviewRead=null;msg("gradeImportMessage",e.message,"error");academicImportPlan=null;$("saveGradeImportBtn").disabled=true}finally{academicImportBusy=false}
 });
 
 let academicPublishingBusy=false;
