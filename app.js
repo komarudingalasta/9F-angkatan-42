@@ -419,7 +419,7 @@ async function parseWorkbook(file){
 function keyMap(row){const m={};Object.keys(row).forEach(k=>m[String(k).trim().toLowerCase()]=row[k]);return m}
 function normalizeScoreKey(k){return String(k).trim().toLowerCase().replace(/[^a-z0-9]+/g,"_").replace(/^_|_$/g,"")}
 let academicImportPlan=null,academicPreviewGeneration=0,academicImportBusy=false;
-let academicPreviewRead=null;
+let academicPreviewRead=null,localQueueSelection=null;
 async function readAcademicPreview(rows){
  const uid=currentUser?.uid;
  if(Date.now()<quotaPauseUntil)throw Error('Kuota Firestore terlampaui. Tunggu reset kuota sebelum mencoba lagi.');
@@ -485,7 +485,7 @@ $("downloadGradeTemplateBtn").onclick=async()=>{
  }catch(e){msg("gradeImportMessage",e.message,"error")}finally{btn.disabled=false}
 };
 $("gradeFile").addEventListener("change",async()=>{
-  const generation=++academicPreviewGeneration;gradeImportRows=[];academicImportPlan=null;$("saveGradeImportBtn").disabled=true;
+  const generation=++academicPreviewGeneration;localQueueSelection=null;gradeImportRows=[];academicImportPlan=null;$("saveGradeImportBtn").disabled=true;
   const f=$("gradeFile").files[0];if(!f)return;
   try{
     const arr=await parseWorkbook(f);
@@ -516,7 +516,7 @@ $("gradeFile").addEventListener("change",async()=>{
 $("gradeImportMode").addEventListener("change",()=>previewAcademicImport().catch(e=>msg("gradeImportMessage",e.message,"error")));
 $("saveGradeImportBtn").addEventListener("click",async()=>{
   if(!isAdmin()||academicImportBusy||!academicImportPlan?.rows.length)return;
-  const snapshot=academicImportPlan,plan=snapshot.rows;
+  const snapshot=academicImportPlan,plan=snapshot.rows,uid=currentUser.uid,queued=localQueueSelection,sourceRows=gradeImportRows,sourceMode=$("gradeImportMode").value;
   if(plan.length>499)return msg("gradeImportMessage","Maksimum 499 baris per impor.","error");
   if(!confirm("Simpan "+plan.length+" perubahan sebagai draft? "+plan.filter(r=>r.deleted).length+" baris ditandai hapus. Nilai siswa tidak berubah."))return;
   $("saveGradeImportBtn").disabled=true;
@@ -529,6 +529,8 @@ $("saveGradeImportBtn").addEventListener("click",async()=>{
       }
       for(const {id,...row} of plan)tx.set(db.collection("academicDrafts").doc(id),{...row,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
     });academicImportPlan=null;academicPreviewRead=null;
+    if(currentUser?.uid!==uid)return;
+    if(queued&&queued.uid===uid&&queued.rows===sourceRows&&queued.mode===sourceMode){try{await localImportStore(uid,"remove",queued.id);localQueueSelection=null;}catch(e){msg("gradeImportMessage","Draft Firebase tersimpan, tetapi antrean lokal belum dapat dihapus.","error");return;}}
     msg("gradeImportMessage",plan.length+" draft tersimpan. Belum dipublikasikan.","success");
   }catch(e){academicPreviewRead=null;msg("gradeImportMessage",e.message,"error");academicImportPlan=null;$("saveGradeImportBtn").disabled=true}finally{academicImportBusy=false}
 });
@@ -572,7 +574,7 @@ function installLocalImportControls(){
      if(currentUser?.uid!==uid||!isAdmin())return;
      if(!saved)throw Error("Tidak ada impor lokal.");
      if(!confirm("Pulihkan impor lokal dan ganti preview saat ini?"))return;
-     gradeImportRows=saved.rows;$("gradeImportMode").value=saved.mode;academicPreviewRead=null;
+     localQueueSelection=null;gradeImportRows=saved.rows;$("gradeImportMode").value=saved.mode;academicPreviewRead=null;
      await previewAcademicImport();
      if(currentUser?.uid===uid)msg("gradeImportMessage","Impor lokal dipulihkan. Periksa preview sebelum menyimpan draft Firebase.","success");
     }else if(action==="queue"){
@@ -580,8 +582,8 @@ function installLocalImportControls(){
      if(!list?.length)throw Error("Antrean lokal kosong.");
      const choice=prompt(list.map((x,i)=>(i+1)+". "+new Date(x.at).toLocaleString("id-ID")+" · "+x.rows.length+" baris · "+x.mode).join("\n")+"\nMasukkan nomor untuk preview:");
      if(choice===null)return;const saved=list[Number(choice)-1];if(!saved)throw Error("Nomor tidak valid.");
-     gradeImportRows=saved.rows;$("gradeImportMode").value=saved.mode;academicPreviewRead=null;await previewAcademicImport();
-     if(currentUser?.uid===uid)msg("gradeImportMessage","Periksa preview sebelum menyimpan draft Firebase. Antrean tetap disimpan sebagai cadangan.","success");
+     gradeImportRows=saved.rows;$("gradeImportMode").value=saved.mode;localQueueSelection={uid,id:saved.id,rows:saved.rows,mode:saved.mode};academicPreviewRead=null;await previewAcademicImport();
+     if(currentUser?.uid===uid)msg("gradeImportMessage","Periksa preview sebelum menyimpan draft Firebase. Antrean dihapus hanya setelah transaksi berhasil.","success");
     }else if(action==="backup"){
      const saved=await localImportStore(uid,"get");
      if(currentUser?.uid!==uid||!isAdmin())return;
