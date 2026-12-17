@@ -571,11 +571,11 @@ async function publishAcademicDrafts(docs,cls,sem){
    if(row.kelas!==cls||String(row.semester)!==String(sem)||old&&(old.kelas!==cls||String(old.semester)!==String(sem)||String(old.nis)!==String(row.nis)))throw Error("Identitas draft tidak cocok.");
    if(row.deleted)after.delete(d.id);else{const {deleted,updatedAt,...data}=row;after.set(d.id,{...data,id:d.id});}
  }
- const summaries=buildAcademicSummaries([...after.values()]);
+ const summariesAfterPublication=buildAcademicSummaries([...after.values()]);
  const oldSummaries=new Map(summarySnap.docs.map(d=>[d.id,d]));
  const changes=[];
- for(const [id,row] of summaries){const old=oldSummaries.get(id)?.data();if(!old||Object.keys(row).some(k=>row[k]!==old[k]))changes.push({id,row});}
- for(const [id] of oldSummaries)if(!summaries.has(id))changes.push({id,row:null});
+ for(const [id,row] of summariesAfterPublication){const old=oldSummaries.get(id)?.data();if(!old||Object.keys(row).some(k=>row[k]!==old[k]))changes.push({id,row});}
+ for(const [id] of oldSummaries)if(!summariesAfterPublication.has(id))changes.push({id,row:null});
  if(docs.length*3+changes.length+2>500)throw Error("Publikasi melebihi batas transaksi atomik. Tidak ada data diubah.");
  const version=db.collection("academicVersions").doc();
  await db.runTransaction(async tx=>{
@@ -596,8 +596,11 @@ async function publishAcademicDrafts(docs,cls,sem){
    tx.set(version,{kelas:cls,semester:sem,count:docs.length,actor:currentUser.uid,publishedAt:stamp});
    tx.set(guard,{version:version.id,updatedAt:stamp});
  });
+ academicPreviewRead=null;
  msg("gradeImportMessage","Nilai dan ringkasan berhasil dipublikasikan.","success");
- await loadRoleData(["records"]);renderAdminAcademic();renderAdminDashboard();
+ records=[...after.values()];
+ summaries=[...summariesAfterPublication].map(([id,row])=>({id,...row}));
+ pageCache.clear();renderAdminAcademic();renderAdminDashboard();
 }
 function buildAcademicSummaries(rows){
  const byNis=new Map(),out=new Map();
