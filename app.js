@@ -164,7 +164,7 @@ async function init(){
   }
 }
 async function handleAuthState(user){
-  helperRosterCache=null;adminHistoryReady=false;adminHistoryPending=null;
+  helperRosterCache=null;adminHistoryReady=false;adminHistoryPending=null;recapPending.clear();recapGeneration++;
   academicPreviewRead=null;academicPreviewGeneration++;academicImportPlan=null;
   awardsUI.reset();
   if(currentUser && currentUser.uid!==user?.uid){try{sessionStorage.removeItem('pakkom-att-v1:'+currentUser.uid)}catch{}}
@@ -180,8 +180,8 @@ async function handleAuthState(user){
     if(Date.now()<quotaPauseUntil)throw Error("Kuota Firestore terlampaui. Tunggu sebelum mencoba lagi.");
     const snap=await db.collection("users").doc(user.uid).get({source:'server'});
     if(!snap.exists)throw new Error("Profil akses belum tersedia di Firestore.");
-    profile={uid:user.uid,...snap.data()};
     if(currentUser?.uid!==user.uid)return;
+    profile={uid:user.uid,...snap.data()};
     document.querySelectorAll(".page").forEach(p=>p.classList.add("hidden"));
     $("sidebarUserName").textContent=profile.name||"Akun";
     $("sidebarRole").textContent=isAdmin()?"Administrator":"Siswa";
@@ -1077,12 +1077,19 @@ function recapPeriod(){
 }
 
 let recapGeneration=0;
+let recapPending=new Map();
 async function ensureRecapPeriod(p){
  if(adminHistoryReady)return;
  const uid=currentUser.uid,start=p.mode==="custom"?p.start:p.month+"-01",end=p.mode==="custom"?p.end:p.month+"-31";
- const rows=await fetchCollection("attendance",db.collection("attendance").where("date",">=",start).where("date","<=",end));
- if(currentUser?.uid!==uid||!isAdmin())throw Error("Sesi berubah.");
- if(!adminHistoryReady)attendance=attendance.filter(r=>r.date<start||r.date>end).concat(rows);
+ const key=JSON.stringify([uid,start,end]);
+ if(recapPending.has(key))return recapPending.get(key);
+ const pending=(async()=>{
+  const rows=await fetchCollection("attendance",db.collection("attendance").where("date",">=",start).where("date","<=",end));
+  if(currentUser?.uid!==uid||!isAdmin())throw Error("Sesi berubah.");
+  if(!adminHistoryReady)attendance=attendance.filter(r=>r.date<start||r.date>end).concat(rows);
+ })();
+ recapPending.set(key,pending);
+ try{await pending}finally{if(recapPending.get(key)===pending)recapPending.delete(key);}
 }
 async function renderRecap(){
   const period=recapPeriod(),roster=activeRoster(),generation=++recapGeneration,uid=currentUser?.uid;
