@@ -28,6 +28,7 @@ function isStudent(){return profile?.role==="student"}
 function validScore(v){return (typeof v==='number'||(typeof v==='string'&&v.trim()!==''))&&Number.isFinite(Number(v))}
 function rowAvg(r){const vals=Object.values(r?.scores||{}).filter(validScore).map(Number);return vals.length?vals.reduce((a,b)=>a+b,0)/vals.length:null}
 function semesterRank(v){const m=String(v??"").match(/\d+/);return m?Number(m[0]):0}
+function semesterLabel(v,short=false){const m=String(v??'').trim().match(/^(?:semester\s*|s\s*)?([1-6])$/i);return m?(short?'S':'Semester ')+m[1]:String(v??'')}
 function latestRecord(rows){return [...rows].sort((a,b)=>semesterRank(a.semester)-semesterRank(b.semester)).at(-1)||null}
 function unique(arr){return [...new Set(arr.filter(Boolean))]}
 function subjectOrder(k){
@@ -394,18 +395,18 @@ function renderAdminTrend(){
   const vals=semesters.map(s=>{const rs=view.filter(r=>String(r.semester)===String(s));const a=rs.map(rowAvg).filter(Number.isFinite);return a.length?a.reduce((x,y)=>x+y,0)/a.length:null});
   const key=JSON.stringify([semesters,vals]);if(charts.admin&&chartKeys.get("admin")===key)return;chartKeys.set("admin",key);
   charts.admin?.destroy();const ctx=$("adminTrendChart");if(!ctx)return;
-  charts.admin=new Chart(ctx,{type:"line",data:{labels:semesters,datasets:[{label:"Rata-rata kelas",data:vals,tension:.25}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{suggestedMin:0,suggestedMax:100}}}});
+  charts.admin=new Chart(ctx,{type:"line",data:{labels:semesters.map(s=>semesterLabel(s,true)),datasets:[{label:"Rata-rata kelas",data:vals,tension:.25}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{suggestedMin:0,suggestedMax:100}}}});
 }
 
 /* ADMIN ACADEMIC */
 function renderAdminAcademic(){
   const view=adminAcademicRows();$("academicSyncStatus").textContent=!adminDraftReady?"Status draft belum terverifikasi":adminDraftRows.length?adminDraftRows.length+" perubahan draft · analisis admin belum resmi":"Nilai terpublikasi";const classes=unique(view.map(r=>r.kelas)).sort(),sems=unique(view.map(r=>r.semester)).sort((a,b)=>semesterRank(a)-semesterRank(b));
-  fillSelect("academicClassFilter",classes,"Semua kelas");fillSelect("academicSemesterFilter",sems,"Semua semester");
+  fillSelect("academicClassFilter",classes,"Semua kelas");fillSelect("academicSemesterFilter",sems,"Semua semester",semesterLabel);
   if(activeTab("academicTabs")==="academicTablePanel")renderAcademicTable();if(activeTab("academicTabs")==="academicSubjectsPanel")renderSubjects();
 }
-function fillSelect(id,vals,first){
+function fillSelect(id,vals,first,label=v=>v){
   const el=$(id);if(!el)return;const old=el.value;
-  el.innerHTML=`<option value="">${esc(first)}</option>`+vals.map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join("");
+  el.innerHTML=`<option value="">${esc(first)}</option>`+vals.map(v=>`<option value="${esc(v)}">${esc(label(v))}</option>`).join("");
   if(vals.some(v=>String(v)===old))el.value=old;
 }
 function filteredAcademicRows(view){
@@ -425,7 +426,7 @@ function renderAcademicTable(){
   const view=adminAcademicRows(),positions=buildAcademicSummaries(view);
   const rows=filteredAcademicRows(view)
     .sort((a,b)=>(a.kelas||"").localeCompare(b.kelas||"")||(a.nama||"").localeCompare(b.nama||""));
-  $("academicTableBody").innerHTML=rows.map(r=>`<tr><td>${esc(r.nis)}</td><td>${esc(r.nama)}</td><td>${esc(r.kelas)}</td><td>${esc(r.semester)}</td><td>${fmt(rowAvg(r))}<small style="display:block">Posisi ${esc(positions.get(slug(r.nis)+"_"+slug(r.semester))?.rank??"—")} / ${esc(positions.get(slug(r.nis)+"_"+slug(r.semester))?.classSize??"—")}</small>${(!adminDraftReady||adminDraftRows.some(d=>String(d.semester)===String(r.semester)))?'<small style="display:block">PREVIEW DRAFT</small>':""}</td><td><div class="row-actions"><button class="btn ghost compact" type="button" data-grade-edit="${esc(r.id)}">Edit</button><button class="btn danger compact" type="button" data-grade-delete="${esc(r.id)}">Hapus</button></div></td></tr>`).join("")||'<tr><td colspan="6">Belum ada data.</td></tr>';
+  $("academicTableBody").innerHTML=rows.map(r=>`<tr><td>${esc(r.nis)}</td><td>${esc(r.nama)}</td><td>${esc(r.kelas)}</td><td>${esc(semesterLabel(r.semester))}</td><td>${fmt(rowAvg(r))}<small style="display:block">Posisi ${esc(positions.get(slug(r.nis)+"_"+slug(r.semester))?.rank??"—")} / ${esc(positions.get(slug(r.nis)+"_"+slug(r.semester))?.classSize??"—")}</small>${(!adminDraftReady||adminDraftRows.some(d=>String(d.semester)===String(r.semester)))?'<small style="display:block">PREVIEW DRAFT</small>':""}</td><td><div class="row-actions"><button class="btn ghost compact" type="button" data-grade-edit="${esc(r.id)}">Edit</button><button class="btn danger compact" type="button" data-grade-delete="${esc(r.id)}">Hapus</button></div></td></tr>`).join("")||'<tr><td colspan="6">Belum ada data.</td></tr>';
 }
 ["academicClassFilter","academicSemesterFilter","academicSearch"].forEach(id=>$(id).addEventListener(id==="academicSearch"?"input":"change",renderAcademicTable));
 function renderSubjects(){
