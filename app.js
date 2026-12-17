@@ -929,7 +929,13 @@ $("saveAttendanceBtn").addEventListener("click",async()=>{
   const rows=[...$("attendanceList").querySelectorAll(".att-row")];
   const roster=activeRoster();
   msg("attendanceSaveMessage","Menyimpan koreksi dan menyelaraskan rekap…");
+  const button=$("saveAttendanceBtn"),uid=currentUser.uid;if(button.disabled)return;button.disabled=true;
+  let committed=false;
   try{
+    if(Date.now()<quotaPauseUntil)throw Error("Kuota Firestore terlampaui. Tunggu reset.");
+    const fresh=await fetchCollection("attendance",db.collection("attendance").where("date","==",d));
+    if(currentUser?.uid!==uid||!isAdmin()||$("attendanceDate").value!==d)throw Error("Sesi atau tanggal berubah.");
+    attendance=attendance.filter(x=>x.date!==d).concat(fresh);
     let batch=db.batch(),count=0;
     rows.forEach(row=>{
       const nis=row.dataset.nis;
@@ -937,8 +943,9 @@ $("saveAttendanceBtn").addEventListener("click",async()=>{
       const canonicalId=attendanceId(nis,d);
       const old=recordForAttendance(nis,d);
 
-      duplicateAttendanceDocs(nis,d,canonicalId)
-        .forEach(x=>batch.delete(db.collection("attendance").doc(x.id)));
+      const duplicates=duplicateAttendanceDocs(nis,d,canonicalId);
+      if(old?.id===canonicalId&&old.source==="Manual"&&old.status===(row.dataset.status||"Hadir")&&old.name===(s?.name||"")&&old.kelas===(s?.kelas||"")&&!duplicates.length)return;
+      duplicates.forEach(x=>batch.delete(db.collection("attendance").doc(x.id)));
 
       batch.set(db.collection("attendance").doc(canonicalId),{
         nis,
@@ -954,11 +961,12 @@ $("saveAttendanceBtn").addEventListener("click",async()=>{
       if(old?.status!==row.dataset.status) batch.set(db.collection("auditLog").doc(),{actor:currentUser.uid,action:"Koreksi kehadiran",nis,date:d,before:old?.status||"Belum tercatat",after:row.dataset.status,at:firebase.firestore.FieldValue.serverTimestamp()});
       count++;
     });
-    await batch.commit();
+    if(!count){msg("attendanceSaveMessage","Tidak ada perubahan. Tidak ada penulisan Firestore.","success");return;}
+    await batch.commit();committed=true;
     await refreshAttendanceViews("attendanceSaveMessage",`${count} siswa disimpan. Input, rekap, dan data siswa sudah diselaraskan.`,[d]);
   }catch(e){
-    msg("attendanceSaveMessage","Gagal menyimpan: "+e.message,"error");
-  }
+    if(currentUser?.uid===uid)msg("attendanceSaveMessage",committed?"Kehadiran tersimpan, refresh gagal: "+e.message:"Gagal menyimpan: "+e.message,"error");
+  }finally{button.disabled=false}
 });
 function renderLeaveRequestsAdmin(){
   const rows=[...leaveRequests].sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||"")));
