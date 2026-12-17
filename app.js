@@ -84,7 +84,13 @@ function setActiveNav(page){
   document.querySelectorAll("[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page===(page==="studentDocuments"?"studentAcademic":page)));
 }
 let subPage='';
-function openSub(key){
+let subNavigationGeneration=0;
+async function openSub(key){
+ const generation=++subNavigationGeneration,uid=currentUser?.uid,page=activePage;
+ if(isAdmin()&&['documents','maintenance','holiday','today','recap','attupload'].includes(key)&&!adminHistoryReady){
+  try{await ensureAdminHistory()}catch(e){if(currentUser?.uid===uid&&generation===subNavigationGeneration)alert("Riwayat belum dapat dimuat: "+e.message);return;}
+  if(currentUser?.uid!==uid||activePage!==page||generation!==subNavigationGeneration)return;
+ }
  const root=$(activePage+'Page');if(!root)return;
  const target=[...root.querySelectorAll('[data-subpanel]')].find(e=>e.dataset.subpanel===key);
  if(key&&!target)return;subPage=key;
@@ -105,7 +111,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-sub],[data
 let navigationGeneration=0;
 async function showPage(page){
   const generation=++navigationGeneration,uid=currentUser?.uid;
-  if(isAdmin()&&page.startsWith("admin")&&page!=="adminDashboard"&&!adminHistoryReady){
+  if(isAdmin()&&page==="adminAttendance"&&!adminHistoryReady){
     try{await ensureAdminHistory()}catch(e){if(currentUser?.uid===uid&&generation===navigationGeneration)alert("Riwayat belum dapat dimuat: "+e.message);return false;}
     if(currentUser?.uid!==uid||generation!==navigationGeneration)return false;
   }
@@ -1609,7 +1615,7 @@ async function printReport(nis){
 $('documentIdentityBtn').onclick=async()=>{if(!isAdmin())return;const uid=currentUser.uid;try{await PakKomIdentity.open({db,uid,dialog,$,esc,allowed:()=>isAdmin()&&currentUser?.uid===uid})}catch(e){alert(e.message)}};
 function dialog(html){$('v23Detail').innerHTML=html;$('v23Dialog').showModal()}
 $('v23Close').onclick=()=>$('v23Dialog').close();
-$('v23OpenProfile').onclick=async()=>{if(!isAdmin())return;const nis=$('v23StudentSelect').value;if(!nis)return;try{const q=await db.collection('coaching').where('nis','==',nis).get();dialog(report(nis)+`<section id="adminPhotoPanel"><h3>Kelola foto siswa</h3><div id="adminPhotoPreview"></div><label>Unggah / ganti foto<input id="adminPhotoInput" type="file" accept="image/*"></label><button id="adminPhotoRemove" type="button" class="btn ghost">Hapus foto</button><p id="adminPhotoStatus" role="status"></p></section><button id="v23Print" class="btn ghost">Cetak / Simpan PDF</button><h3>Catatan privat wali kelas</h3>${q.docs.map(d=>`<p>${esc(d.data().date)} · ${esc(d.data().state)} — ${esc(d.data().note)}</p>`).join('')}<textarea id="v23Note" placeholder="Catatan pembinaan"></textarea><select id="v23State"><option>Perlu tindak lanjut</option><option>Dalam pemantauan</option><option>Selesai</option></select><button id="v23SaveNote" class="btn primary">Simpan catatan</button>`);bindAdminPhoto(nis).catch(e=>console.warn('Foto siswa',e));$('v23Print').onclick=()=>printReport(nis);$('v23SaveNote').onclick=async()=>{const note=$('v23Note').value.trim();if(!note)return;try{await db.collection('coaching').add({nis,note,state:$('v23State').value,date:today(),actor:currentUser.uid});$('v23Dialog').close();$('v23OpenProfile').click()}catch(e){alert(e.message)}}}catch(e){alert(e.message)}};
+$('v23OpenProfile').onclick=async()=>{if(!isAdmin())return;const nis=$('v23StudentSelect').value;if(!nis)return;const uid=currentUser.uid;try{await ensureAdminHistory();if(currentUser?.uid!==uid||!isAdmin())return;const q=await db.collection('coaching').where('nis','==',nis).get();if(currentUser?.uid!==uid||!isAdmin())return;dialog(report(nis)+`<section id="adminPhotoPanel"><h3>Kelola foto siswa</h3><div id="adminPhotoPreview"></div><label>Unggah / ganti foto<input id="adminPhotoInput" type="file" accept="image/*"></label><button id="adminPhotoRemove" type="button" class="btn ghost">Hapus foto</button><p id="adminPhotoStatus" role="status"></p></section><button id="v23Print" class="btn ghost">Cetak / Simpan PDF</button><h3>Catatan privat wali kelas</h3>${q.docs.map(d=>`<p>${esc(d.data().date)} · ${esc(d.data().state)} — ${esc(d.data().note)}</p>`).join('')}<textarea id="v23Note" placeholder="Catatan pembinaan"></textarea><select id="v23State"><option>Perlu tindak lanjut</option><option>Dalam pemantauan</option><option>Selesai</option></select><button id="v23SaveNote" class="btn primary">Simpan catatan</button>`);bindAdminPhoto(nis).catch(e=>console.warn('Foto siswa',e));$('v23Print').onclick=()=>printReport(nis);$('v23SaveNote').onclick=async()=>{const note=$('v23Note').value.trim();if(!note)return;try{await db.collection('coaching').add({nis,note,state:$('v23State').value,date:today(),actor:currentUser.uid});$('v23Dialog').close();$('v23OpenProfile').click()}catch(e){alert(e.message)}}}catch(e){alert(e.message)}};
 $('v23Audit').onclick=async()=>{if(!isAdmin())return;try{const q=await db.collection('auditLog').orderBy('at','desc').limit(100).get();dialog('<h3>100 koreksi terbaru</h3>'+q.docs.map(d=>{const x=d.data();return `<p>${esc(x.date)} · ${esc(x.nis)} · ${esc(x.before)} → ${esc(x.after)} · ${esc(x.actor)}</p>`}).join(''))}catch(e){alert(e.message)}};
 $('v23Integrity').onclick=()=>{const seen=new Set(),dup=[],bad=[];for(const x of attendance){const k=x.nis+'|'+x.date;if(seen.has(k))dup.push(k);seen.add(k);if(!x.nis||!/^\d{4}-\d{2}-\d{2}$/.test(x.date)||!normalizeStatus(x.status))bad.push(x.id)}$('v23IntegrityResult').textContent=`Duplikat: ${dup.length}; data tidak valid: ${bad.length}. ${dup.slice(0,10).join(', ')}. Tidak ada data dihapus.`};
 $('v23Refresh').onclick=async()=>{const b=$('v23Refresh');if(b.disabled)return;b.disabled=true;try{await loadRoleData();const ok=await loadCalendar();if(ok&&!liveStops.length&&Date.now()>=quotaPauseUntil){$('systemNotice').textContent='';startLive();}pageCache.clear();renderAdminDashboard();renderRecap();alert(ok?'Sinkronisasi selesai.':'Data dimuat, kalender belum terverifikasi.');}catch(e){alert(e.code==='resource-exhausted'?'Kuota Firestore habis. Tunggu reset harian sebelum mencoba lagi.':e.message)}finally{b.disabled=false}};
