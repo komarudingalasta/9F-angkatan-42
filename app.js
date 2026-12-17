@@ -165,7 +165,7 @@ async function init(){
 }
 async function handleAuthState(user){
   helperRosterCache=null;adminHistoryReady=false;adminHistoryPending=null;recapPending.clear();recapGeneration++;
-  academicPreviewRead=null;academicPreviewGeneration++;academicImportPlan=null;adminDraftRows=[];adminDraftGeneration++;adminDraftReady=false;
+  academicPreviewRead=null;academicPreviewGeneration++;academicImportPlan=null;adminDraftRows=[];adminDraftGeneration++;adminDraftReady=false;draftReadPending=null;
   awardsUI.reset();
   if(currentUser && currentUser.uid!==user?.uid){try{sessionStorage.removeItem('pakkom-att-v1:'+currentUser.uid)}catch{}}
   currentUser=user;profile=null;celebrationState=null;$("celebrationDialog").close();studentAwards=null;studentAwardPending=null;studentPhoto=null;delete $("app").dataset.studentTheme;$("studentAvatar").classList.add("hidden");$("studentAvatar").replaceChildren();$("profileAvatar").replaceChildren();$("studentLogoutDialog").close();
@@ -570,7 +570,7 @@ $("saveGradeImportBtn").addEventListener("click",async()=>{
     });academicImportPlan=null;academicPreviewRead=null;
     if(currentUser?.uid!==actor||!isAdmin())return;
     msg("gradeImportMessage",plan.length+" draft tersimpan. Belum dipublikasikan.","success");
-    try{await refreshAcademicDrafts()}catch(e){msg("gradeImportMessage","Draft tersimpan, sinkronisasi tampilan belum berhasil: "+e.message,"error")}
+    draftReadPending=null;try{await refreshAcademicDrafts()}catch(e){msg("gradeImportMessage","Draft tersimpan, sinkronisasi tampilan belum berhasil: "+e.message,"error")}
   }catch(e){academicPreviewRead=null;msg("gradeImportMessage",e.message,"error");academicImportPlan=null;$("saveGradeImportBtn").disabled=true}finally{academicImportBusy=false}
 });
 
@@ -586,12 +586,19 @@ function projectAcademicDrafts(official,drafts){
 let adminDraftRows=[],adminDraftGeneration=0,adminDraftReady=false;
 function adminAcademicRows(){return isAdmin()?projectAcademicDrafts(records,adminDraftRows):records;}
 let academicPublishingBusy=false;
+let draftReadPending=null;
+function readDraftSnapshot(uid){
+ if(draftReadPending?.uid===uid)return draftReadPending.promise;
+ const entry={uid,promise:null};
+ entry.promise=db.collection("academicDrafts").get({source:"server"}).finally(()=>{if(draftReadPending===entry)draftReadPending=null});
+ draftReadPending=entry;return entry.promise;
+}
 async function refreshAcademicDrafts(){
  if(!isAdmin())return;
  const uid=currentUser.uid,generation=++adminDraftGeneration;adminDraftReady=false;
  if($('academicSyncStatus'))$('academicSyncStatus').textContent='Memverifikasi status draft…';
  if(Date.now()<quotaPauseUntil){if($('academicSyncStatus'))$('academicSyncStatus').textContent='Status draft belum terverifikasi — kuota Firestore';throw Error("Kuota Firestore terlampaui. Tunggu reset.");}
- let snap;try{snap=await db.collection("academicDrafts").get({source:"server"});}catch(e){if(e.code==="resource-exhausted")quotaPauseUntil=Date.now()+300000;if(currentUser?.uid===uid&&generation===adminDraftGeneration&&$("academicSyncStatus"))$("academicSyncStatus").textContent="Status draft belum terverifikasi";throw e;}
+ let snap;try{snap=await readDraftSnapshot(uid);}catch(e){if(e.code==="resource-exhausted")quotaPauseUntil=Date.now()+300000;if(currentUser?.uid===uid&&generation===adminDraftGeneration&&$("academicSyncStatus"))$("academicSyncStatus").textContent="Status draft belum terverifikasi";throw e;}
  if(currentUser?.uid!==uid||!isAdmin()||generation!==adminDraftGeneration)return;
  adminDraftRows=snap.docs.map(d=>({...d.data(),id:d.id}));adminDraftReady=true;
  pageCache.clear();renderAdminAcademic();if(activePage==='adminDashboard')renderAdminDashboard();
@@ -608,7 +615,7 @@ async function refreshAcademicDrafts(){
    for(const d of docs){const row=d.data(),line=document.createElement("p");line.textContent=row.nis+" · "+row.nama+" · "+(row.deleted?"Hapus nilai":Object.keys(row.scores||{}).length+" mata pelajaran");detail.append(line);}p.append(detail);
    for(const [label,action] of [["Publish",()=>publishAcademicDrafts(docs,cls,sem)],["Batalkan draft",()=>discardAcademicDrafts(docs)]]){
      const b=document.createElement("button");b.type="button";b.className=label==="Publish"?"btn primary compact":"btn ghost compact";b.textContent=label==="Publish"?"Publikasikan nilai":label;
-     b.onclick=async()=>{if(academicPublishingBusy)return;academicPublishingBusy=true;b.disabled=true;try{await action();await refreshAcademicDrafts()}catch(e){msg("gradeImportMessage",e.message,"error")}finally{academicPublishingBusy=false;b.disabled=false}};
+     b.onclick=async()=>{if(academicPublishingBusy)return;academicPublishingBusy=true;b.disabled=true;try{await action();draftReadPending=null;await refreshAcademicDrafts()}catch(e){msg("gradeImportMessage",e.message,"error")}finally{academicPublishingBusy=false;b.disabled=false}};
      actions.append(b);
    }
    $("academicDraftList").append(p);
@@ -753,7 +760,7 @@ $("academicTableBody").addEventListener("click",async e=>{
       await db.runTransaction(async tx=>{const d=await tx.get(ref);const base=d.exists?d.data():r;tx.set(ref,{nis:base.nis,nama:base.nama,kelas:base.kelas,semester:base.semester,scores:{},deleted:true,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});});
       academicPreviewRead=null;
       alert("Penghapusan disimpan sebagai draft. Nilai resmi belum berubah.");
-      try{await refreshAcademicDrafts()}catch(e){alert("Draft tersimpan, sinkronisasi belum berhasil: "+e.message)}
+      draftReadPending=null;try{await refreshAcademicDrafts()}catch(e){alert("Draft tersimpan, sinkronisasi belum berhasil: "+e.message)}
     }catch(err){alert("Gagal menghapus nilai: "+err.message)}
   }
 });
@@ -775,7 +782,7 @@ $("saveGradeEditBtn").addEventListener("click",async()=>{
     academicPreviewRead=null;
     alert("Revisi tersimpan sebagai draft. Nilai resmi belum berubah.");
     $("gradeEditModal").classList.add("hidden");
-    try{await refreshAcademicDrafts()}catch(e){alert("Draft tersimpan, sinkronisasi belum berhasil: "+e.message)}
+    draftReadPending=null;try{await refreshAcademicDrafts()}catch(e){alert("Draft tersimpan, sinkronisasi belum berhasil: "+e.message)}
   }catch(err){msg("gradeEditMessage","Gagal menyimpan: "+err.message,"error")}
   finally{$("saveGradeEditBtn").disabled=false}
 });
