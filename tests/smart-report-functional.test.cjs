@@ -21,6 +21,7 @@ for(const engine of [chromium,webkit])test('36 student report workflow '+engine.
  await page.evaluate(()=>window.addDraft('Semester 4','9F','100'));await page.fill('#srcSearch','Student');assert.equal(await page.locator('#srcGenerate').isDisabled(),false);
  await page.evaluate(()=>window.addDraft('Semester 5','9F','100'));await page.fill('#srcSearch','');assert.equal(await page.locator('#srcGenerate').isDisabled(),true);
  await page.evaluate(()=>window.clearDrafts());await page.fill('#srcSearch','Student');assert.equal(await page.locator('#srcGenerate').isDisabled(),false);
+ assert.equal(await page.locator('.src-settings').evaluate(el=>[...el.querySelectorAll('input[type=date]')].every(x=>x.getBoundingClientRect().right<=el.getBoundingClientRect().right+1)),true);
  await page.click('#srcGenerate');
  await page.waitForFunction(()=>document.querySelector('#srcProgress').textContent.includes('35 berhasil · 1 gagal'));
  assert.equal(await page.locator('#srcZip').isDisabled(),true);
@@ -34,6 +35,7 @@ for(const engine of [chromium,webkit])test('36 student report workflow '+engine.
  page.once('dialog',d=>d.accept());await page.click('#srcPublish');
  await page.waitForFunction(()=>window.writes.length===36);
  assert.equal(await page.evaluate(()=>window.writes.every(x=>x.ref.endsWith('_sem_5')&&x.data.status==='published')),true);
+ await page.click('#srcVerifyDraft');assert.equal(await page.locator('#srcZip').isDisabled(),true);
  await page.selectOption('#srcSemester','4');assert.equal(await page.locator('#srcZip').isDisabled(),true);
  await page.evaluate(()=>window.leaveReports());assert.equal(await page.locator('#srcList').count(),0);
  }finally{await browser.close();}
