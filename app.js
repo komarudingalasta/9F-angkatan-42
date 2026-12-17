@@ -237,7 +237,7 @@ let quotaPauseUntil=0;
 async function fetchCollection(label, queryRef){
   if(Date.now()<quotaPauseUntil){const e=Error("Kuota Firestore terlampaui. Tunggu sebelum sinkronisasi ulang.");e.code="resource-exhausted";throw e;}
   try{
-    const snap=await queryRef.get();
+    const snap=await queryRef.get({source:"server"});
     return snap.docs.map(d=>{
       const data=d.data();
       return label==="users"
@@ -856,9 +856,9 @@ function updateAttendanceCounts(){
   const vals=[...$("attendanceList").querySelectorAll(".att-row")].map(r=>r.dataset.status);
   $("countH").textContent=vals.filter(x=>x==="Hadir").length;$("countS").textContent=vals.filter(x=>x==="Sakit").length;$("countI").textContent=vals.filter(x=>x==="Izin").length;$("countA").textContent=vals.filter(x=>x==="Alpa").length;
 }
-async function refreshAttendanceViews(messageId="",successText="",dates=null){
+async function refreshAttendanceViews(messageId="",successText="",dates=null,refreshLeaves=true){
   // Keep historical rows; refresh only affected dates when known.
-  if(dates&&dates.length){const uid=currentUser.uid;const unique=[...new Set(dates)];const parts=await Promise.all(unique.map(d=>fetchCollection("attendance",db.collection("attendance").where("date","==",d))));if(currentUser?.uid!==uid)throw Error("Sesi berubah");attendance=attendance.filter(r=>!unique.includes(r.date)).concat(parts.flat());await loadRoleData(["leaveRequests"]);}else await loadRoleData(["attendance","leaveRequests"]);
+  if(dates&&dates.length){const uid=currentUser.uid;const unique=[...new Set(dates)];const parts=await Promise.all(unique.map(d=>fetchCollection("attendance",db.collection("attendance").where("date","==",d))));if(currentUser?.uid!==uid)throw Error("Sesi berubah");attendance=attendance.filter(r=>!unique.includes(r.date)).concat(parts.flat());if(refreshLeaves)await loadRoleData(["leaveRequests"]);}else await loadRoleData(refreshLeaves?["attendance","leaveRequests"]:["attendance"]);
   pageCache.clear();
   renderAttendanceToday();
   renderLeaveRequestsAdmin();
@@ -964,7 +964,7 @@ $("saveAttendanceBtn").addEventListener("click",async()=>{
     });
     if(!count){msg("attendanceSaveMessage","Tidak ada perubahan. Tidak ada penulisan Firestore.","success");return;}
     await batch.commit();committed=true;
-    await refreshAttendanceViews("attendanceSaveMessage",`${count} siswa disimpan. Input, rekap, dan data siswa sudah diselaraskan.`,[d]);
+    await refreshAttendanceViews("attendanceSaveMessage",`${count} siswa disimpan. Input, rekap, dan data siswa sudah diselaraskan.`,[d],false);
   }catch(e){
     if(currentUser?.uid===uid)msg("attendanceSaveMessage",committed?"Kehadiran tersimpan, refresh gagal: "+e.message:"Gagal menyimpan: "+e.message,"error");
   }finally{button.disabled=false}
