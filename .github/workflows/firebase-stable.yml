@@ -38,8 +38,8 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --no-save --package-lock=false playwright@1.51.1
-      - run: npx playwright install --with-deps chromium
-      - run: node --test tests/browser-smoke.test.cjs
+      - run: npx playwright install --with-deps chromium webkit
+      - run: node --test tests/browser-smoke.test.cjs tests/smart-report-functional.test.cjs
 
   certificate-pdf:
     runs-on: ubuntu-24.04
