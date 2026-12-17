@@ -1736,20 +1736,26 @@ $('smartReportCenter').onclick=async()=>{
  status.textContent=result?.blob?'PDF siap':result?.error?'Gagal: '+result.error:ready?'Nilai tersedia':'Nilai belum tersedia';
  const b=document.createElement('button');b.type='button';b.className='btn primary';b.textContent=result?.blob?'Unduh PDF':'Buka laporan';b.disabled=busy||!ready;
  b.onclick=()=>{if(!live())return;if(!result?.blob){printReport(r.nis,Number($('srcSemester').value));return;}const url=URL.createObjectURL(result.blob),a=document.createElement('a');a.href=url;a.download='Laporan-'+String(r.nis)+'.pdf';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);};
- item.append(title,status,b);host.append(item);
+ item.append(title,status,b);
+ if(result?.blob){
+ const preview=document.createElement('button');preview.type='button';preview.className='btn ghost';preview.textContent='Lihat PDF';preview.disabled=busy;
+ preview.onclick=()=>{if(!live())return;const url=URL.createObjectURL(result.blob);const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener noreferrer';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);};item.append(preview);
+ }
+ if(ready){const retry=document.createElement('button');retry.type='button';retry.className='btn ghost';retry.textContent=result?'Generate ulang':'Generate PDF';retry.disabled=busy;retry.onclick=()=>generate([r]);item.append(retry);}
+ host.append(item);
  }
  }
  for(const id of settings)$(id).onchange=()=>{results.clear();$('srcProgress').textContent='Pengaturan berubah. Generate kembali.';render();};
  $('srcSearch').oninput=render;
  $('v23Dialog').addEventListener('close',()=>results.clear(),{once:true});
- $('srcGenerate').onclick=async()=>{
+ async function generate(targets){
  if(busy||!live())return;
  const start=$('srcFrom').value,end=$('srcTo').value,documentDate=$('srcDate').value;
  if(!start||!end||start>end||!documentDate)return alert('Periode tidak valid.');
- const list=classRoster().filter(r=>selectedRows(r).length);
+ const list=(targets||classRoster()).filter(r=>selectedRows(r).length);
  if(!list.length)return alert('Tidak ada nilai untuk semester ini.');
  if(!adminDraftReady||adminDraftRows.length)return alert('Selesaikan draft nilai sebelum generate kelas.');
- busy=true;results.clear();for(const id of [...settings,'srcGenerate'])$(id).disabled=true;render();
+ busy=true;if(!targets)results.clear();else for(const r of list)results.delete(String(r.nis));for(const id of [...settings,'srcGenerate'])$(id).disabled=true;render();
  let done=0,failed=0;
  try{
  const identity=PakKomIdentity.snapshot(await PakKomIdentity.load(db,uid),true);
@@ -1763,15 +1769,17 @@ $('smartReportCenter').onclick=async()=>{
  let photo=null;const owner=users.find(u=>String(u.nis)===nis)?.uid;
  if(owner)try{photo=(await db.collection('studentPhotos').doc(owner).get()).data()?.photo||null;}catch(e){}
  if(!live())break;
- const blob=await PakKomPDF.report({person,nis,rows:selectedRows(person),att:{...st,expected:Math.max(expected,st.total||0),months},label:subjectLabel,documentDate,period:dateID(start)+' – '+dateID(end),identity,photo,preview:true});
- if(!live())break;
+ const freshRows=adminAcademicRows().filter(x=>String(x.nis)===nis&&semesterRank(x.semester)===Number($('srcSemester').value));if(!freshRows.length)throw Error('Nilai tidak tersedia');if(!adminDraftReady||adminDraftRows.length)throw Error('Draft nilai belum selesai');
+ const blob=await PakKomPDF.report({person,nis,rows:freshRows,att:{...st,expected:Math.max(expected,st.total||0),months},label:subjectLabel,documentDate,period:dateID(start)+' – '+dateID(end),identity,photo,preview:true});
+ if(!live()||!adminDraftReady||adminDraftRows.length)break;
  results.set(nis,{blob});done++;
  }catch(e){if(!live())break;results.set(nis,{error:e.message||'PDF gagal'});failed++;}
  $('srcProgress').textContent=done+' berhasil · '+failed+' gagal · '+(done+failed)+'/'+list.length;render();
  }
  }catch(e){if(live())$('srcProgress').textContent=e.message;}
  finally{busy=false;if(live()){for(const id of [...settings,'srcGenerate'])$(id).disabled=false;render();}}
- };
+ }
+ $('srcGenerate').onclick=()=>generate();
  render();
  }catch(e){if(allowed())alert(e.message);}
 };
