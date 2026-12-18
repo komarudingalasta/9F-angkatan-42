@@ -639,7 +639,15 @@ function renderIndividualPublish(nis){
  if(draft.length){const button=document.createElement("button");button.type="button";button.className="btn primary compact";button.textContent="Publikasikan "+semesterLabel(sem);button.onclick=async()=>{if(academicPublishingBusy||!isAdmin())return;academicPublishingBusy=true;button.disabled=true;const uid=currentUser.uid;try{const snap=await readDraftSnapshot(uid);if(currentUser?.uid!==uid||!isAdmin())return;const docs=snap.docs.filter(d=>String(d.data().nis)===String(nis)&&String(d.data().semester)===sem);if(!docs.length)throw Error("Draft tidak tersedia. Muat ulang.");const cls=docs[0].data().kelas;await publishAcademicDrafts(docs,cls,sem);draftReadPending=null;await refreshAcademicDrafts();if(currentUser?.uid===uid)renderIndividualPublish(nis);}catch(e){alert(e.message)}finally{academicPublishingBusy=false;button.disabled=false}};row.append(button);}host.append(row);}
  if(!semesters.length)host.textContent="Belum ada nilai.";
 }
-function academicSnapshotKey(snap){return snap.exists?JSON.stringify(snap.data()):null}
+function academicSnapshotKey(snap){
+ function canonical(value){
+   if(value===null||typeof value!=="object")return value;
+   if(typeof value.toJSON==="function")return canonical(value.toJSON());
+   if(Array.isArray(value))return value.map(canonical);
+   return Object.fromEntries(Object.keys(value).sort().map(k=>[k,canonical(value[k])]));
+ }
+ return snap.exists?JSON.stringify(canonical(snap.data())):null;
+}
 async function discardAcademicDrafts(docs){
  if(!isAdmin()||!confirm("Batalkan "+docs.length+" draft? Nilai resmi tidak berubah."))return;
  if(docs.length>500)throw Error("Terlalu banyak draft.");
