@@ -1,7 +1,7 @@
 name: Firebase stable static regression
 on:
   push:
-    branches: [v23.11-firebase-stable, v23.12-academic-publishing, v23.12.3-admin-photo, v23.12.8-quota-guard, v23.13-firestore-efficiency, v23.14-academic-smart-sync, v23.14.1-app-experience, v23.14.2-award-drafts, v23.14.3-photo-reliability, v23.14.4-report-download, v23.15-smart-report-center, v23.15.1-dedicated-report, v23.15.2-report-reliability, v23.15.3-flexible-export, v23.15.4-multi-semester, v23.15.5-report-reliability, v23.15.6-report-source, v23.15.7-report-clean, v23.16-individual-publishing]
+    branches: [v23.11-firebase-stable, v23.12-academic-publishing, v23.12.3-admin-photo, v23.12.8-quota-guard, v23.13-firestore-efficiency, v23.14-academic-smart-sync, v23.14.1-app-experience, v23.14.2-award-drafts, v23.14.3-photo-reliability, v23.14.4-report-download, v23.15-smart-report-center, v23.15.1-dedicated-report, v23.15.2-report-reliability, v23.15.3-flexible-export, v23.15.4-multi-semester, v23.15.5-report-reliability, v23.15.6-report-source, v23.15.7-report-clean, v23.16-individual-publishing, v23.16.1-publication-reliability]
   pull_request:
     branches: [main]
 permissions:
@@ -14,7 +14,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tests/firebase-stable.test.cjs tests/academic-publishing.test.cjs tests/firestore-efficiency.test.cjs tests/academic-smart-sync.test.cjs tests/app-experience.test.cjs tests/award-drafts.test.cjs tests/photo-reliability.test.cjs tests/report-download.test.cjs tests/smart-report-center.test.cjs tests/individual-publishing.test.cjs
+      - run: node --test tests/firebase-stable.test.cjs tests/academic-publishing.test.cjs tests/firestore-efficiency.test.cjs tests/academic-smart-sync.test.cjs tests/app-experience.test.cjs tests/award-drafts.test.cjs tests/photo-reliability.test.cjs tests/report-download.test.cjs tests/smart-report-center.test.cjs tests/individual-publishing.test.cjs tests/publication-reliability.test.cjs
 
   firestore-rules:
     runs-on: ubuntu-latest
